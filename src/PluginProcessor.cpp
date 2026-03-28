@@ -28,9 +28,7 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity,
 void SynthVoice::stopNote (float /*velocity*/, bool allowTailOff)
 {
     if (allowTailOff)
-    {
         adsr.noteOff();
-    }
     else
     {
         clearCurrentNote();
@@ -53,6 +51,12 @@ void SynthVoice::setOscParams (int oscIndex, const OscParams& params)
         computeAngleDeltas (oscIndex);
 }
 
+void SynthVoice::setLFOModulation (float ampMod, float pitchMult)
+{
+    lfoAmpMod    = ampMod;
+    lfoPitchMult = pitchMult;
+}
+
 void SynthVoice::computeAngleDeltas (int oscIndex)
 {
     auto& state  = oscStates[oscIndex];
@@ -60,25 +64,20 @@ void SynthVoice::computeAngleDeltas (int oscIndex)
 
     if (! params.enabled) return;
 
-    // Base frequency: MIDI note + pitch offset in semitones
     double baseFreq = juce::MidiMessage::getMidiNoteInHertz (currentMidiNote + params.pitchSemitones);
     int n = juce::jlimit (1, maxUnisonVoices, params.numUnisonVoices);
 
     for (int v = 0; v < n; ++v)
     {
-        // Detune: spread voices symmetrically around centre
-        // Centre voice (or only voice) gets 0 detune
         double centOffset = (n == 1) ? 0.0
                                       : (v - (n - 1) * 0.5) * params.detuneCents;
         double freq = baseFreq * std::pow (2.0, centOffset / 1200.0);
         state.angleDeltas[v] = freq / getSampleRate() * juce::MathConstants<double>::twoPi;
 
-        // Panning: centre voice panned to 0, others spread left/right
         float panPos = (n <= 1) ? 0.0f
                                  : (float) ((v - (n - 1) * 0.5) / ((n - 1) * 0.5)) * params.spread;
         panPos = juce::jlimit (-1.0f, 1.0f, panPos);
 
-        // Equal-power panning
         state.panL[v] = std::sqrt (0.5f * (1.0f - panPos));
         state.panR[v] = std::sqrt (0.5f * (1.0f + panPos));
     }
@@ -88,33 +87,22 @@ float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng)
 {
     switch (waveType)
     {
-        case 0: // Sine
-            return (float) std::sin (angle);
-
-        case 1: // Saw
+        case 0: return (float) std::sin (angle);
+        case 1:
         {
             double phase = angle / juce::MathConstants<double>::twoPi;
             return (float) (2.0 * (phase - std::floor (phase + 0.5)));
         }
-
-        case 2: // Triangle
-            return (float) (2.0 / juce::MathConstants<double>::pi * std::asin (std::sin (angle)));
-
-        case 3: // Square
-            return std::sin (angle) >= 0.0 ? 1.0f : -1.0f;
-
-        case 4: // Noise
-            return rng.nextFloat() * 2.0f - 1.0f;
-
-        default:
-            return (float) std::sin (angle);
+        case 2: return (float) (2.0 / juce::MathConstants<double>::pi * std::asin (std::sin (angle)));
+        case 3: return std::sin (angle) >= 0.0 ? 1.0f : -1.0f;
+        case 4: return rng.nextFloat() * 2.0f - 1.0f;
+        default: return (float) std::sin (angle);
     }
 }
 
 void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
                                    int startSample, int numSamples)
 {
-    // Skip if no oscillators are enabled
     bool anyEnabled = false;
     for (int o = 0; o < numOscillators; ++o)
         if (oscStates[o].params.enabled) { anyEnabled = true; break; }
@@ -140,10 +128,11 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
                 float s = generateSample (state.params.waveType, state.angles[v], noiseRandom);
                 oscL += s * state.panL[v];
                 oscR += s * state.panR[v];
-                state.angles[v] += state.angleDeltas[v];
+
+                // Apply pitch LFO multiplier to angle increment
+                state.angles[v] += state.angleDeltas[v] * lfoPitchMult;
             }
 
-            // Normalise by unison voice count so volume stays consistent
             oscL /= (float) n;
             oscR /= (float) n;
 
@@ -151,8 +140,9 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
             rightSample += oscR * state.params.volume;
         }
 
-        float gainedL = leftSample  * (float) level * adsrGain;
-        float gainedR = rightSample * (float) level * adsrGain;
+        // Apply amplitude LFO, ADSR and velocity
+        float gainedL = leftSample  * (float) level * adsrGain * lfoAmpMod;
+        float gainedR = rightSample * (float) level * adsrGain * lfoAmpMod;
 
         if (isStereo)
         {
@@ -175,6 +165,28 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
 }
 
 //==============================================================================
+// LFO helper
+
+float AdelieAudioProcessor::computeLFO (double phase, int waveType)
+{
+    // phase runs 0.0 → 1.0 continuously
+    switch (waveType)
+    {
+        case 0: // Sine — smooth, bipolar (-1 to 1)
+            return (float) std::sin (phase * juce::MathConstants<double>::twoPi);
+
+        case 1: // Saw — ramps from -1 to 1
+            return (float) (2.0 * phase - 1.0);
+
+        case 2: // Square
+            return phase < 0.5 ? 1.0f : -1.0f;
+
+        default:
+            return (float) std::sin (phase * juce::MathConstants<double>::twoPi);
+    }
+}
+
+//==============================================================================
 // Parameter layout
 
 juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::createParameterLayout()
@@ -183,54 +195,62 @@ juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::create
 
     // ADSR
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        "attack",  "Attack",
-        juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.01f));
-
+        "attack",  "Attack",  juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.01f));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        "decay",   "Decay",
-        juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.1f));
-
+        "decay",   "Decay",   juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.1f));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        "sustain", "Sustain",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.8f));
-
+        "sustain", "Sustain", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.8f));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        "release", "Release",
-        juce::NormalisableRange<float> (0.001f, 10.0f, 0.001f, 0.5f), 0.3f));
+        "release", "Release", juce::NormalisableRange<float> (0.001f, 10.0f, 0.001f, 0.5f), 0.3f));
 
     // Oscillators
     const juce::StringArray waveTypes { "Sine", "Saw", "Triangle", "Square", "Noise" };
-
     for (int i = 1; i <= 3; ++i)
     {
         juce::String id   = "osc" + juce::String (i) + "_";
         juce::String name = "OSC " + juce::String (i) + " ";
 
         params.push_back (std::make_unique<juce::AudioParameterBool> (
-            id + "enabled", name + "Enabled", i == 1)); // OSC1 on by default
-
+            id + "enabled", name + "Enabled", i == 1));
         params.push_back (std::make_unique<juce::AudioParameterChoice> (
             id + "wave", name + "Wave", waveTypes, 0));
-
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             id + "volume", name + "Volume",
-            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
-            i == 1 ? 1.0f : 0.7f));
-
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), i == 1 ? 1.0f : 0.7f));
         params.push_back (std::make_unique<juce::AudioParameterInt> (
-            id + "pitch", name + "Pitch", -24, 24, 0));
-
+            id + "pitch", name + "Pitch", -12, 12, 0));
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             id + "detune", name + "Detune",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f));
-
         params.push_back (std::make_unique<juce::AudioParameterInt> (
             id + "voices", name + "Voices", 1, 8, 1));
-
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             id + "spread", name + "Spread",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
     }
+
+    // LFO wave options (shared between both LFOs)
+    const juce::StringArray lfoWaveTypes { "Sine", "Saw", "Square" };
+    // Beat rate options — stored as index, mapped to bar lengths in processBlock
+    const juce::StringArray lfoRates { "1/1", "1/2", "1/4", "1/8", "1/16" };
+
+    // Amplitude LFO
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "lfoAmp_wave",  "LFO Amp Wave",  lfoWaveTypes, 0));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "lfoAmp_depth", "LFO Amp Depth",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "lfoAmp_rate",  "LFO Amp Rate",  lfoRates, 2)); // default 1/4
+
+    // Pitch LFO
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "lfoPitch_wave",  "LFO Pitch Wave",  lfoWaveTypes, 0));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "lfoPitch_depth", "LFO Pitch Depth",
+        juce::NormalisableRange<float> (0.0f, 12.0f, 0.01f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "lfoPitch_rate",  "LFO Pitch Rate",  lfoRates, 2)); // default 1/4
 
     return { params.begin(), params.end() };
 }
@@ -244,7 +264,6 @@ AdelieAudioProcessor::AdelieAudioProcessor()
        apvts (*this, nullptr, "Parameters", createParameterLayout())
 {
     synthesiser.addSound (new SynthSound());
-
     for (int i = 0; i < numVoices; ++i)
         synthesiser.addVoice (new SynthVoice());
 }
@@ -291,6 +310,8 @@ void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
 {
     juce::ignoreUnused (samplesPerBlock);
     synthesiser.setCurrentPlaybackSampleRate (sampleRate);
+    lfoAmpPhase   = 0.0;
+    lfoPitchPhase = 0.0;
 }
 
 void AdelieAudioProcessor::releaseResources() {}
@@ -309,14 +330,14 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    // Update ADSR parameters
+    // --- ADSR ---
     juce::ADSR::Parameters adsrParams;
     adsrParams.attack  = apvts.getRawParameterValue ("attack") ->load();
     adsrParams.decay   = apvts.getRawParameterValue ("decay")  ->load();
     adsrParams.sustain = apvts.getRawParameterValue ("sustain")->load();
     adsrParams.release = apvts.getRawParameterValue ("release")->load();
 
-    // Update oscillator parameters
+    // --- Oscillator params ---
     OscParams oscParams[3];
     for (int i = 0; i < 3; ++i)
     {
@@ -330,7 +351,54 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         oscParams[i].spread          = apvts.getRawParameterValue (id + "spread") ->load();
     }
 
-    // Push parameters to all voices
+    // --- LFO beat-sync ---
+    // Rate options: 1/1=4 beats, 1/2=2, 1/4=1, 1/8=0.5, 1/16=0.25 (in quarter notes)
+    const double lfoRateValues[] = { 4.0, 2.0, 1.0, 0.5, 0.25 };
+
+    float lfoAmpMod    = 1.0f;
+    float lfoPitchMult = 1.0f;
+
+    auto* ph = getPlayHead();
+    if (ph != nullptr)
+    {
+        auto position = ph->getPosition();
+        if (position.hasValue() && position->getIsPlaying())
+        {
+            auto bpmOpt = position->getBpm();
+            auto ppqOpt = position->getPpqPosition();
+
+            if (bpmOpt.hasValue() && ppqOpt.hasValue())
+            {
+                double bpm = *bpmOpt;
+                double ppq = *ppqOpt;
+
+                // Amplitude LFO
+                int   ampWave  = (int) apvts.getRawParameterValue ("lfoAmp_wave") ->load();
+                float ampDepth = apvts.getRawParameterValue ("lfoAmp_depth")->load();
+                int   ampRateI = (int) apvts.getRawParameterValue ("lfoAmp_rate") ->load();
+                double ampRate = lfoRateValues[ampRateI];
+                lfoAmpPhase = std::fmod (ppq, ampRate) / ampRate;
+                float ampLFO = computeLFO (lfoAmpPhase, ampWave); // -1 to 1
+                // Map to 0→1 then apply depth: at depth=0 no effect, at depth=1 full tremolo
+                float ampMod01 = (ampLFO + 1.0f) * 0.5f; // 0 to 1
+                lfoAmpMod = 1.0f - ampDepth * (1.0f - ampMod01);
+
+                // Pitch LFO
+                int   pitchWave  = (int) apvts.getRawParameterValue ("lfoPitch_wave") ->load();
+                float pitchDepth = apvts.getRawParameterValue ("lfoPitch_depth")->load();
+                int   pitchRateI = (int) apvts.getRawParameterValue ("lfoPitch_rate") ->load();
+                double pitchRate = lfoRateValues[pitchRateI];
+                lfoPitchPhase = std::fmod (ppq, pitchRate) / pitchRate;
+                float pitchLFO = computeLFO (lfoPitchPhase, pitchWave); // -1 to 1
+                float pitchOffsetSemitones = pitchLFO * pitchDepth;
+                lfoPitchMult = (float) std::pow (2.0, pitchOffsetSemitones / 12.0);
+
+                juce::ignoreUnused (bpm);
+            }
+        }
+    }
+
+    // --- Push all params to voices ---
     for (int v = 0; v < synthesiser.getNumVoices(); ++v)
     {
         if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice (v)))
@@ -338,6 +406,7 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             voice->setADSRParameters (adsrParams);
             for (int o = 0; o < 3; ++o)
                 voice->setOscParams (o, oscParams[o]);
+            voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
         }
     }
 
