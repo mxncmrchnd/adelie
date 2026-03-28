@@ -13,11 +13,15 @@ public:
     void controllerMoved (int controllerNumber, int newControllerValue) override;
     void renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
                           int startSample, int numSamples) override;
+
+    void setADSRParameters (const juce::ADSR::Parameters& params);
+
 private:
     double currentAngle = 0.0;
     double angleDelta   = 0.0;
     double level        = 0.0;
-    double tailOff      = 0.0;
+
+    juce::ADSR adsr;
 };
 
 //==============================================================================
@@ -58,6 +62,9 @@ public:
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
     juce::Synthesiser synthesiser;

@@ -12,23 +12,24 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity,
 {
     currentAngle = 0.0;
     level        = velocity * 0.15;
-    tailOff      = 0.0;
 
     double frequency = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
     double cyclesPerSample = frequency / getSampleRate();
     angleDelta = cyclesPerSample * juce::MathConstants<double>::twoPi;
+
+    adsr.noteOn();
 }
 
 void SynthVoice::stopNote (float /*velocity*/, bool allowTailOff)
 {
     if (allowTailOff)
     {
-        if (tailOff == 0.0)
-            tailOff = 1.0;
+        adsr.noteOff();
     }
     else
     {
         clearCurrentNote();
+        adsr.reset();
         angleDelta = 0.0;
     }
 }
@@ -36,51 +37,62 @@ void SynthVoice::stopNote (float /*velocity*/, bool allowTailOff)
 void SynthVoice::pitchWheelMoved (int) {}
 void SynthVoice::controllerMoved (int, int) {}
 
+void SynthVoice::setADSRParameters (const juce::ADSR::Parameters& params)
+{
+    adsr.setParameters (params);
+}
+
 void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
                                    int startSample, int numSamples)
 {
     if (angleDelta == 0.0) return;
 
-    if (tailOff > 0.0)
+    while (--numSamples >= 0)
     {
-        while (--numSamples >= 0)
+        float adsrGain = adsr.getNextSample();
+        float sample   = (float) (std::sin (currentAngle) * level * adsrGain);
+
+        for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
+            outputBuffer.addSample (channel, startSample, sample);
+
+        currentAngle += angleDelta;
+        ++startSample;
+
+        // Once the ADSR has finished its release, clear the note
+        if (! adsr.isActive())
         {
-            float sample = (float) (std::sin (currentAngle) * level * tailOff);
-
-            for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
-                outputBuffer.addSample (channel, startSample, sample);
-
-            currentAngle += angleDelta;
-            ++startSample;
-            tailOff *= 0.99;
-
-            if (tailOff <= 0.005)
-            {
-                clearCurrentNote();
-                angleDelta = 0.0;
-                break;
-            }
-        }
-    }
-    else
-    {
-        while (--numSamples >= 0)
-        {
-            float sample = (float) (std::sin (currentAngle) * level);
-
-            for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
-                outputBuffer.addSample (channel, startSample, sample);
-
-            currentAngle += angleDelta;
-            ++startSample;
+            clearCurrentNote();
+            angleDelta = 0.0;
+            break;
         }
     }
 }
 
 //==============================================================================
+juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "attack",  "Attack",  juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.01f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "decay",   "Decay",   juce::NormalisableRange<float> (0.001f, 5.0f, 0.001f, 0.5f), 0.1f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "sustain", "Sustain", juce::NormalisableRange<float> (0.0f,   1.0f, 0.001f),        0.8f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "release", "Release", juce::NormalisableRange<float> (0.001f, 10.0f, 0.001f, 0.5f), 0.3f));
+
+    return { params.begin(), params.end() };
+}
+
+//==============================================================================
 AdelieAudioProcessor::AdelieAudioProcessor()
      : AudioProcessor (BusesProperties()
-                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+       apvts (*this, nullptr, "Parameters", createParameterLayout())
 {
     synthesiser.addSound (new SynthSound());
 
@@ -128,8 +140,8 @@ void AdelieAudioProcessor::changeProgramName (int index, const juce::String& new
 
 void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    synthesiser.setCurrentPlaybackSampleRate (sampleRate);
     juce::ignoreUnused (samplesPerBlock);
+    synthesiser.setCurrentPlaybackSampleRate (sampleRate);
 }
 
 void AdelieAudioProcessor::releaseResources() {}
@@ -147,6 +159,18 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+
+    // Update ADSR parameters on all voices every block
+    juce::ADSR::Parameters adsrParams;
+    adsrParams.attack  = apvts.getRawParameterValue ("attack") ->load();
+    adsrParams.decay   = apvts.getRawParameterValue ("decay")  ->load();
+    adsrParams.sustain = apvts.getRawParameterValue ("sustain")->load();
+    adsrParams.release = apvts.getRawParameterValue ("release")->load();
+
+    for (int i = 0; i < synthesiser.getNumVoices(); ++i)
+        if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice (i)))
+            voice->setADSRParameters (adsrParams);
+
     synthesiser.renderNextBlock (buffer, midiMessages, 0, buffer.getNumSamples());
 }
 
@@ -159,12 +183,16 @@ juce::AudioProcessorEditor* AdelieAudioProcessor::createEditor()
 
 void AdelieAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    juce::ignoreUnused (destData);
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
 }
 
 void AdelieAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
+    if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
+        apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
