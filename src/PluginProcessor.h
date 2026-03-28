@@ -2,6 +2,19 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 //==============================================================================
+// Parameters for a single oscillator, passed from processor to voice each block
+struct OscParams
+{
+    bool  enabled        = false;
+    int   waveType       = 0;     // 0=sine 1=saw 2=triangle 3=square 4=noise
+    float volume         = 1.0f;
+    int   pitchSemitones = 0;
+    float detuneCents    = 0.0f;
+    int   numUnisonVoices = 1;
+    float spread         = 0.0f;
+};
+
+//==============================================================================
 class SynthVoice : public juce::SynthesiserVoice
 {
 public:
@@ -15,13 +28,31 @@ public:
                           int startSample, int numSamples) override;
 
     void setADSRParameters (const juce::ADSR::Parameters& params);
+    void setOscParams (int oscIndex, const OscParams& params);
 
 private:
-    double currentAngle = 0.0;
-    double angleDelta   = 0.0;
-    double level        = 0.0;
+    static constexpr int numOscillators  = 3;
+    static constexpr int maxUnisonVoices = 8;
 
-    juce::ADSR adsr;
+    struct OscState
+    {
+        OscParams params;
+        double angles     [maxUnisonVoices] = {};
+        double angleDeltas[maxUnisonVoices] = {};
+        float  panL       [maxUnisonVoices] = {};
+        float  panR       [maxUnisonVoices] = {};
+    };
+
+    OscState oscStates[numOscillators];
+
+    int    currentMidiNote = 60;
+    double level           = 0.0;
+
+    juce::ADSR   adsr;
+    juce::Random noiseRandom;
+
+    void  computeAngleDeltas (int oscIndex);
+    static float generateSample (int waveType, double angle, juce::Random& rng);
 };
 
 //==============================================================================
