@@ -604,10 +604,11 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
       adsrDisplay (p.apvts),
       lfoAmpSection   ("lfoAmp",   "LFO AMP",   p),
       lfoPitchSection ("lfoPitch", "LFO PITCH", p),
-      filterDisplay (p.apvts)
+      filterDisplay (p.apvts),
+      keyboardComponent (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     setBufferedToImage (true);
-    setSize (920, 700);
+    setSize (1000, 520);
     setOpaque (true);
 
     addAndMakeVisible (osc1Strip);
@@ -704,12 +705,27 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
         }
     };
 
-    setResizable (false, false);
-    setSize (920, 700);
+    // Keyboard
+    addAndMakeVisible (keyboardComponent);
+    keyboardComponent.setAvailableRange(24, 96);
+    keyboardComponent.setLowestVisibleKey(36);
+    keyboardComponent.setScrollButtonsVisible (false);
+    keyboardComponent.setKeyWidth (25.0f);
 
-    // Delayed repaint — some hosts don't fully invalidate the window
-    // surface when re-attaching the editor, so we force a full repaint
-    // after a short delay to ensure everything renders correctly.
+    // Master volume slider
+    masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical); // Look moderne type "barre"
+    masterVolSlider.setColour (juce::Slider::trackColourId, grey());
+    masterVolSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); // On cache le texte pour gagner de la place
+    addAndMakeVisible (masterVolSlider);
+    
+    styleLabel (masterVolLabel, "VOL");
+    addAndMakeVisible (masterVolLabel);
+
+    masterVolAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        p.apvts, "master_vol", masterVolSlider);
+
+    setResizable (false, false);
+    setSize (1000, 520);
     startTimer (100);
 }
 
@@ -719,7 +735,6 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor()
 
     // Prevent dangling LookAndFeel reference when host destroys the window
     setLookAndFeel (nullptr);
-
     // Clear lambdas that capture 'this'
     lpCutoffKnob.onValueChange = nullptr;
     hpCutoffKnob.onValueChange = nullptr;
@@ -748,66 +763,66 @@ void AdelieAudioProcessorEditor::timerCallback()
 void AdelieAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (darkBg());
-
-    // Logo
-    auto logo = juce::ImageCache::getFromMemory (
-        BinaryData::logo_png, BinaryData::logo_pngSize);
-    g.drawImageWithin (logo, 0, 0, getWidth(), 60,
-                       juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
 }
 
 void AdelieAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds();
+    // On commence avec toute la fenêtre
+    auto area = getLocalBounds().reduced (10);
 
-    area.removeFromTop (60);                         // logo
+    // --- ÉTAPE 1 : ON RÉSERVE LE BAS EN PRIORITÉ ---
+    // En faisant cela en premier, le clavier est GARANTI d'apparaître.
+    auto bottomArea = area.removeFromBottom (85); 
+    
+    // Alignement parfait Master / Clavier
+    auto masterArea = bottomArea.removeFromRight (60);
+    masterVolLabel.setBounds (masterArea.removeFromTop (18));
+    masterVolSlider.setBounds (masterArea);
+    
+    // Le clavier prend le reste du bas (on laisse 10px d'espace avec le slider)
+    bottomArea.removeFromRight (10);
+    keyboardComponent.setBounds (bottomArea.reduced (0, 5));
 
-    auto leftPanel  = area.removeFromLeft (400).reduced (6);
-    auto rightPanel = area.reduced (6);
+    // --- ÉTAPE 2 : LE RESTE DE L'INTERFACE ---
+    area.removeFromBottom (10); // Petit espace entre le clavier et le reste
 
-    // Left panel: 3 oscillator strips
-    int stripH = leftPanel.getHeight() / 3;
-    osc1Strip.setBounds (leftPanel.removeFromTop (stripH).reduced (0, 3));
-    osc2Strip.setBounds (leftPanel.removeFromTop (stripH).reduced (0, 3));
-    osc3Strip.setBounds (leftPanel.reduced (0, 3));
+    // On sépare Gauche (Oscillateurs) et Droite (Modulations)
+    auto leftSide = area.removeFromLeft (area.getWidth() * 0.60f);
+    auto rightSide = area;
+    rightSide.removeFromLeft (10);
 
-    // Right panel
-    // ADSR: display + knobs
-    auto adsrSection = rightPanel.removeFromTop (160);
-    adsrDisplay.setBounds (adsrSection.removeFromTop (80));
-    adsrSection.removeFromTop (4);
-    int knobW = adsrSection.getWidth() / 4;
-    for (auto& pair : std::initializer_list<std::pair<juce::Slider*, juce::Label*>> {
-        { &attackKnob, &attackLabel },
-        { &decayKnob, &decayLabel },
-        { &sustainKnob, &sustainLabel },
-        { &releaseKnob, &releaseLabel }
-    })
-{
-    auto col = adsrSection.removeFromLeft (knobW);
-    pair.second->setBounds (col.removeFromBottom (14));
-    pair.first->setBounds  (col);
-}
+    // Oscillateurs (Hauteur relative)
+    int oscH = leftSide.getHeight() / 3;
+    osc1Strip.setBounds (leftSide.removeFromTop (oscH));
+    osc2Strip.setBounds (leftSide.removeFromTop (oscH));
+    osc3Strip.setBounds (leftSide);
 
-    // LFO sections
-    lfoAmpSection.setBounds   (rightPanel.removeFromTop (120).reduced (0, 3));
-    lfoPitchSection.setBounds (rightPanel.removeFromTop (120).reduced (0, 3));
+    // ADSR et Filtres à droite
+    // On utilise des hauteurs plus petites pour être sûr que tout rentre
+    adsrDisplay.setBounds (rightSide.removeFromTop (70));
+    
+    auto adsrKnobs = rightSide.removeFromTop (50);
+    int knobW = adsrKnobs.getWidth() / 4;
+    attackKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
+    decayKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
+    sustainKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
+    releaseKnob.setBounds (adsrKnobs);
 
-    // Filter section
-    filterDisplay.setBounds (rightPanel.removeFromTop (70));
-    rightPanel.removeFromTop (4);
+    // LFOs côte à côte
+    auto lfoRow = rightSide.removeFromTop (130).reduced (0, 5);
+    lfoAmpSection.setBounds (lfoRow.removeFromLeft (lfoRow.getWidth() / 2).reduced (2, 0));
+    lfoPitchSection.setBounds (lfoRow.reduced (2, 0));
 
-    // Filter controls row
-    auto filterControls = rightPanel;
-    int fCtrlW = filterControls.getWidth() / 2;
-
-    auto lpArea = filterControls.removeFromLeft (fCtrlW).reduced (4, 0);
-    lpEnabledButton.setBounds (lpArea.removeFromLeft (36).reduced (0, 2));
-    lpLabel.setBounds         (lpArea.removeFromBottom (14));
-    lpCutoffKnob.setBounds    (lpArea);
-
-    auto hpArea = filterControls.reduced (4, 0);
-    hpEnabledButton.setBounds (hpArea.removeFromLeft (36).reduced (0, 2));
-    hpLabel.setBounds         (hpArea.removeFromBottom (14));
-    hpCutoffKnob.setBounds    (hpArea);
+    // Filtre : il prend TOUT le reste de la place à droite
+    filterDisplay.setBounds (rightSide.removeFromTop (35));
+    auto filterControls = rightSide;
+    int fHalf = filterControls.getWidth() / 2;
+    
+    auto lpZ = filterControls.removeFromLeft (fHalf).reduced (2);
+    lpEnabledButton.setBounds (lpZ.removeFromTop (20));
+    lpCutoffKnob.setBounds (lpZ);
+    
+    auto hpZ = filterControls.reduced (2);
+    hpEnabledButton.setBounds (hpZ.removeFromTop (20));
+    hpCutoffKnob.setBounds (hpZ);
 }

@@ -2,6 +2,17 @@
 #include "PluginProcessor.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
+class NoTextKeyboard : public juce::MidiKeyboardComponent
+{
+public:
+    using juce::MidiKeyboardComponent::MidiKeyboardComponent; // inherit constructors
+
+    juce::String getWhiteNoteText (int /*midiNoteNumber*/) override
+    {
+        return {};
+    }
+};
+
 //==============================================================================
 // Draws a mini waveform shape — reused for both oscillator and LFO wave selection
 class WaveButton : public juce::Component
@@ -173,6 +184,12 @@ private:
     juce::Label  lpLabel, hpLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
         lpCutoffAttachment, hpCutoffAttachment;
+    
+    NoTextKeyboard keyboardComponent;
+
+    juce::Slider masterVolSlider;
+    juce::Label  masterVolLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessorEditor)
 };

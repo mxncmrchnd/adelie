@@ -247,6 +247,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::create
         "hp_cutoff", "HP Cutoff",
         juce::NormalisableRange<float> (20.0f, 20000.0f, 0.1f, 0.25f), 20.0f));
 
+    // Master volume
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "master_vol", "Master Volume", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.8f));
+
     return { params.begin(), params.end() };
 }
 
@@ -337,6 +341,8 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+     
+    keyboardState.processNextMidiBuffer (midiMessages, 0, buffer.getNumSamples(), true);
 
     // ADSR
     juce::ADSR::Parameters adsrParams;
@@ -432,6 +438,10 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         lowPassFilter.setCutoffFrequency (lpCutoff);
         lowPassFilter.process (context);
     }
+
+    // Master volume
+    float masterVol = apvts.getRawParameterValue ("master_vol")->load();
+    buffer.applyGain (masterVol);
 }
 
 bool AdelieAudioProcessor::hasEditor() const { return true; }
