@@ -799,9 +799,9 @@ void AdelieAudioProcessorEditor::resized()
 
     // ADSR et Filtres à droite
     // On utilise des hauteurs plus petites pour être sûr que tout rentre
-    adsrDisplay.setBounds (rightSide.removeFromTop (70));
+    adsrDisplay.setBounds (rightSide.removeFromTop (50));
     
-    auto adsrKnobs = rightSide.removeFromTop (50);
+    auto adsrKnobs = rightSide.removeFromTop (70);
     int knobW = adsrKnobs.getWidth() / 4;
     attackKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
     decayKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
