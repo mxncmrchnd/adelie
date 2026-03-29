@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
 
 //==============================================================================
 struct OscParams
@@ -28,10 +29,6 @@ public:
 
     void setADSRParameters (const juce::ADSR::Parameters& params);
     void setOscParams (int oscIndex, const OscParams& params);
-
-    // LFO modulation values set each block by the processor
-    // ampMod: multiplier 0.0 to 1.0 applied to output gain
-    // pitchMult: frequency multiplier from pitch LFO (2^(semitones/12))
     void setLFOModulation (float ampMod, float pitchMult);
 
 private:
@@ -52,7 +49,7 @@ private:
     int    currentMidiNote = 60;
     double level           = 0.0;
 
-    float lfoAmpMod   = 1.0f;
+    float lfoAmpMod    = 1.0f;
     float lfoPitchMult = 1.0f;
 
     juce::ADSR   adsr;
@@ -104,15 +101,19 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+    // Public so the editor's keyboard component can access it
+    juce::MidiKeyboardState keyboardState;
+
 private:
     juce::Synthesiser synthesiser;
     static constexpr int numVoices = 8;
 
-    // LFO state — phases run continuously, never reset
     double lfoAmpPhase   = 0.0;
     double lfoPitchPhase = 0.0;
 
-    // Compute one LFO sample given a phase (0→1) and wave type
+    juce::dsp::StateVariableTPTFilter<float> lowPassFilter;
+    juce::dsp::StateVariableTPTFilter<float> highPassFilter;
+
     static float computeLFO (double phase, int waveType);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessor)

@@ -21,12 +21,32 @@ juce_add_plugin(Adelie
     FORMATS VST3 Standalone
     PRODUCT_NAME "Adelie")
 
+if(WIN32)
+    set_target_properties(Adelie PROPERTIES
+        JUCE_VST3_CAN_RESIZE_HOST_WINDOW FALSE
+        JUCE_WIN_PER_MONITOR_DPI_AWARE FALSE
+    )
+endif()
+
+juce_add_binary_data(AdelieAssets
+    HEADER_NAME BinaryData.h
+    NAMESPACE BinaryData
+    SOURCES
+        assets/logo.png
+        assets/Geoform.otf)
+
+target_compile_options(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,COMPILE_OPTIONS>)
+target_include_directories(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,INCLUDE_DIRECTORIES>)
+
 target_sources(Adelie
     PRIVATE
         src/PluginEditor.cpp
         src/PluginProcessor.cpp)
 
 target_compile_definitions(Adelie
+    PRIVATE
+        JUCE_WIN_PER_MONITOR_DPI_AWARE=0
+        JUCE_DIRECT2D=0
     PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
@@ -34,7 +54,9 @@ target_compile_definitions(Adelie
 
 target_link_libraries(Adelie
     PRIVATE
+        AdelieAssets
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
