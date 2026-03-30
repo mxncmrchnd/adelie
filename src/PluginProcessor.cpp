@@ -4,34 +4,69 @@
 //==============================================================================
 bool SynthVoice::canPlaySound (juce::SynthesiserSound* sound)
 {
+    if (!isEnabled) return false;
     return dynamic_cast<SynthSound*> (sound) != nullptr;
 }
 
-void SynthVoice::startNote (int midiNoteNumber, float velocity,
-                             juce::SynthesiserSound*, int /*pitchWheelPosition*/)
+void SynthVoice::startNote(int midiNoteNumber, float velocity, juce::SynthesiserSound*, int)
 {
-    currentMidiNote = midiNoteNumber;
-    level = velocity * 0.15;
+    float targetPitch = (float)midiNoteNumber;
 
-    for (int o = 0; o < numOscillators; ++o)
+    if (isMonoMode)
     {
-        for (int v = 0; v < maxUnisonVoices; ++v)
+        // Mono legato: glide to new note without resetting smoothedPitch
+        if (!heldNotes.empty())
         {
-            oscStates[o].angles[v] = noiseRandom.nextDouble() * juce::MathConstants<double>::twoPi;
+            // Keep current smoothedPitch value, just set new target
+            smoothedPitch.setTargetValue(targetPitch);
         }
-        computeAngleDeltas (o);
+        else
+        {
+            // First mono note: initialize smoothedPitch
+            smoothedPitch.setCurrentAndTargetValue(targetPitch);
+            level = velocity * 0.15f;
+            adsr.noteOn();
+        }
+
+        // Update legato stack
+        heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), midiNoteNumber), heldNotes.end());
+        heldNotes.push_back(midiNoteNumber);
     }
-    adsr.noteOn();
+    else
+    {
+        // Poly: retrigger note normally
+        smoothedPitch.setCurrentAndTargetValue(targetPitch);
+        level = velocity * 0.15f;
+        adsr.noteOn();
+        heldNotes.push_back(midiNoteNumber);
+    }
 }
 
-void SynthVoice::stopNote (float /*velocity*/, bool allowTailOff)
+void SynthVoice::stopNote(float velocity, bool allowTailOff)
 {
+    if (isMonoMode)
+    {
+        // Remove current note from legato stack
+        heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), getCurrentlyPlayingNote()), heldNotes.end());
+
+        if (!heldNotes.empty())
+        {
+            // Glide to previous note instead of cutting
+            int nextNote = heldNotes.back();
+            smoothedPitch.setTargetValue((float)nextNote);
+            return; 
+        }
+    }
+
+    // Poly or last mono note: release normally
+    heldNotes.clear();
+
     if (allowTailOff)
         adsr.noteOff();
     else
     {
-        clearCurrentNote();
         adsr.reset();
+        clearCurrentNote();
     }
 }
 
@@ -46,8 +81,7 @@ void SynthVoice::setADSRParameters (const juce::ADSR::Parameters& params)
 void SynthVoice::setOscParams (int oscIndex, const OscParams& params)
 {
     oscStates[oscIndex].params = params;
-    if (isVoiceActive())
-        computeAngleDeltas (oscIndex);
+    computeAngleDeltas (oscIndex);
 }
 
 void SynthVoice::setLFOModulation (float ampMod, float pitchMult)
@@ -63,24 +97,20 @@ void SynthVoice::computeAngleDeltas (int oscIndex)
 
     if (! params.enabled) return;
 
-    double baseFreq = juce::MidiMessage::getMidiNoteInHertz (currentMidiNote + params.pitchSemitones);
     int n = juce::jlimit (1, maxUnisonVoices, params.numUnisonVoices);
 
     for (int v = 0; v < n; ++v)
-{
-    double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
+    {
+        double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
 
-    double centOffset = spacing * params.detuneCents;
-    double freq = baseFreq * std::pow (2.0, centOffset / 1200.0);
-    state.angleDeltas[v] = freq / getSampleRate() * juce::MathConstants<double>::twoPi;
-
-    float panPos = (float)spacing * params.spread;
-    panPos = juce::jlimit (-1.0f, 1.0f, panPos);
-    
-    float angle = (panPos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-    state.panL[v] = std::cos(angle);
-    state.panR[v] = std::sin(angle);
-}
+        // On ne calcule plus freq ici ! On ne fait que le Pan
+        float panPos = (float)spacing * params.spread;
+        panPos = juce::jlimit (-1.0f, 1.0f, panPos);
+        
+        float angle = (panPos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+        state.panL[v] = std::cos(angle);
+        state.panR[v] = std::sin(angle);
+    }
 }
 
 float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng)
@@ -100,64 +130,108 @@ float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng)
     }
 }
 
-void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer,
-                                   int startSample, int numSamples)
+void SynthVoice::setGlideParams(bool mono, float gTime)
 {
-    bool anyEnabled = false;
-    for (int o = 0; o < numOscillators; ++o)
-        if (oscStates[o].params.enabled) { anyEnabled = true; break; }
-    if (! anyEnabled) return;
+    isMonoMode = mono;
+    double sr = getSampleRate();
+    if (sr <= 0) sr = 44100.0;
 
-    bool isStereo = outputBuffer.getNumChannels() >= 2;
+    glideTime = std::max(0.001f, gTime);
+    smoothedPitch.reset(sr, glideTime);
+}
 
-    while (--numSamples >= 0)
+void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples)
+{
+    if (!adsr.isActive())
     {
-        float adsrGain   = adsr.getNextSample();
-        float leftSample = 0.0f, rightSample = 0.0f;
+        clearCurrentNote();
+        return;
+    }
 
+    const double sr = getSampleRate();
+    const int updateRate = 16; // control-rate block size
+    int samplesRemaining = numSamples;
+
+    while (samplesRemaining > 0)
+    {
+        int samplesThisBlock = std::min(samplesRemaining, updateRate);
+
+        // --- CONTROL RATE CALCULATIONS (per block) ---
+        float blockPitch = smoothedPitch.getNextValue(); // base pitch for this block
+
+        // Precompute angleDeltas per oscillator/unison
         for (int o = 0; o < numOscillators; ++o)
         {
             auto& state = oscStates[o];
-            if (! state.params.enabled) continue;
+            if (!state.params.enabled) continue;
 
-            int n = juce::jlimit (1, maxUnisonVoices, state.params.numUnisonVoices);
-            float oscL = 0.0f, oscR = 0.0f;
+            int n = juce::jlimit(1, maxUnisonVoices, state.params.numUnisonVoices);
 
             for (int v = 0; v < n; ++v)
             {
-                float s = generateSample (state.params.waveType, state.angles[v], noiseRandom);
-                oscL += s * state.panL[v];
-                oscR += s * state.panR[v];
-                state.angles[v] += state.angleDeltas[v] * lfoPitchMult;
+                double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
+                double detune = std::pow(2.0, (spacing * state.params.detuneCents) / 1200.0);
+
+                double baseFreq = juce::MidiMessage::getMidiNoteInHertz(blockPitch + state.params.pitchSemitones);
+                state.angleDeltas[v] = (baseFreq * detune / sr) * juce::MathConstants<double>::twoPi * (double)lfoPitchMult;
+            }
+        }
+
+        // --- AUDIO RATE LOOP (per sample) ---
+        for (int s = 0; s < samplesThisBlock; ++s)
+        {
+            float currentPitch = smoothedPitch.getNextValue(); // sample-accurate pitch
+            float currentAdsrGain = adsr.getNextSample();
+
+            double pitchRatio = std::pow(2.0, (currentPitch - blockPitch) / 12.0);
+
+            float leftSample = 0.0f;
+            float rightSample = 0.0f;
+
+            for (int o = 0; o < numOscillators; ++o)
+            {
+                auto& state = oscStates[o];
+                if (!state.params.enabled) continue;
+
+                int n = juce::jlimit(1, maxUnisonVoices, state.params.numUnisonVoices);
+                float oscL = 0.0f;
+                float oscR = 0.0f;
+
+                for (int v = 0; v < n; ++v)
+                {
+                    // --- SAMPLE-ACCURATE GLIDE WITHOUT CLICK ---
+                    state.angles[v] += state.angleDeltas[v] * pitchRatio;
+                    if (state.angles[v] >= juce::MathConstants<double>::twoPi)
+                        state.angles[v] -= juce::MathConstants<double>::twoPi;
+
+                    float sample = generateSample(state.params.waveType, state.angles[v], noiseRandom);
+                    oscL += sample * (float)state.panL[v];
+                    oscR += sample * (float)state.panR[v];
+                }
+
+                float unisonGain = 1.0f / std::sqrt((float)n);
+                leftSample  += oscL * unisonGain * state.params.volume;
+                rightSample += oscR * unisonGain * state.params.volume;
             }
 
-            oscL /= std::sqrt((float)n);
-            oscR /= std::sqrt((float)n) ;
+            // Apply ADSR and LFO amplitude
+            float finalL = leftSample  * level * currentAdsrGain * lfoAmpMod;
+            float finalR = rightSample * level * currentAdsrGain * lfoAmpMod;
 
-            leftSample  += oscL * state.params.volume;
-            rightSample += oscR * state.params.volume;
+            if (outputBuffer.getNumChannels() >= 2)
+            {
+                outputBuffer.addSample(0, startSample, finalL);
+                outputBuffer.addSample(1, startSample, finalR);
+            }
+            else if (outputBuffer.getNumChannels() == 1)
+            {
+                outputBuffer.addSample(0, startSample, (finalL + finalR) * 0.5f);
+            }
+
+            ++startSample;
         }
 
-        float gainedL = leftSample  * (float) level * adsrGain * lfoAmpMod;
-        float gainedR = rightSample * (float) level * adsrGain * lfoAmpMod;
-
-        if (isStereo)
-        {
-            outputBuffer.addSample (0, startSample, gainedL);
-            outputBuffer.addSample (1, startSample, gainedR);
-        }
-        else
-        {
-            outputBuffer.addSample (0, startSample, (gainedL + gainedR) * 0.5f);
-        }
-
-        ++startSample;
-
-        if (! adsr.isActive())
-        {
-            clearCurrentNote();
-            break;
-        }
+        samplesRemaining -= samplesThisBlock;
     }
 }
 
@@ -247,6 +321,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::create
         "hp_cutoff", "HP Cutoff",
         juce::NormalisableRange<float> (20.0f, 20000.0f, 0.1f, 0.25f), 20.0f));
 
+    // Mono + glide
+    params.push_back (std::make_unique<juce::AudioParameterBool> ("mono", "Mono Mode", false));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> ("glide", "Glide", 
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f, 0.5f), 0.0f));
+
     // Master volume
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         "master_vol", "Master Volume", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.8f));
@@ -259,12 +338,15 @@ AdelieAudioProcessor::AdelieAudioProcessor()
      : AudioProcessor (BusesProperties()
                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
        apvts (*this, nullptr, "Parameters", createParameterLayout())
-{
-    juce::Desktop::getInstance().setGlobalScaleFactor(1.0f);
-    synthesiser.addSound (new SynthSound());
-    for (int i = 0; i < numVoices; ++i)
-        synthesiser.addVoice (new SynthVoice());
-}
+    {
+        juce::Desktop::getInstance().setGlobalScaleFactor(1.0f);
+        
+        synthesiser.addSound (new SynthSound());
+
+        // On ajoute un nombre fixe de voix (ex: 16) une fois pour toutes.
+        for (int i = 0; i < 16; ++i)
+            synthesiser.addVoice (new SynthVoice());
+    }
 
 AdelieAudioProcessor::~AdelieAudioProcessor() {}
 
@@ -336,111 +418,125 @@ bool AdelieAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return true;
 }
 
-void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                          juce::MidiBuffer& midiMessages)
+void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
+    
+    // 1. Nettoyage impératif du buffer
     buffer.clear();
-     
+
+    // 2. Mise à jour de l'état du clavier
     keyboardState.processNextMidiBuffer (midiMessages, 0, buffer.getNumSamples(), true);
 
-    // ADSR
+    // ==========================================
+    // RÉCUPÉRATION DES PARAMÈTRES (APVTS)
+    // ==========================================
+    bool monoMode = apvts.getRawParameterValue ("mono")->load() > 0.5f;
+    float glideVal = apvts.getRawParameterValue ("glide")->load();
+    float masterVol = apvts.getRawParameterValue ("master_vol")->load();
+
     juce::ADSR::Parameters adsrParams;
-    adsrParams.attack  = apvts.getRawParameterValue ("attack") ->load();
-    adsrParams.decay   = apvts.getRawParameterValue ("decay")  ->load();
+    adsrParams.attack  = apvts.getRawParameterValue ("attack")->load();
+    adsrParams.decay   = apvts.getRawParameterValue ("decay")->load();
     adsrParams.sustain = apvts.getRawParameterValue ("sustain")->load();
     adsrParams.release = apvts.getRawParameterValue ("release")->load();
 
-    // Oscillator params
     OscParams oscParams[3];
     for (int i = 0; i < 3; ++i)
     {
         juce::String id = "osc" + juce::String (i + 1) + "_";
         oscParams[i].enabled         = apvts.getRawParameterValue (id + "enabled")->load() > 0.5f;
-        oscParams[i].waveType        = (int) apvts.getRawParameterValue (id + "wave")   ->load();
-        oscParams[i].volume          = apvts.getRawParameterValue (id + "volume") ->load();
-        oscParams[i].pitchSemitones  = (int) apvts.getRawParameterValue (id + "pitch")  ->load();
-        oscParams[i].detuneCents     = apvts.getRawParameterValue (id + "detune") ->load();
-        oscParams[i].numUnisonVoices = (int) apvts.getRawParameterValue (id + "voices") ->load();
-        oscParams[i].spread          = apvts.getRawParameterValue (id + "spread") ->load();
+        oscParams[i].waveType        = (int) apvts.getRawParameterValue (id + "wave")->load();
+        oscParams[i].volume          = apvts.getRawParameterValue (id + "volume")->load();
+        oscParams[i].pitchSemitones  = (int) apvts.getRawParameterValue (id + "pitch")->load();
+        oscParams[i].detuneCents     = apvts.getRawParameterValue (id + "detune")->load();
+        oscParams[i].numUnisonVoices = (int) apvts.getRawParameterValue (id + "voices")->load();
+        oscParams[i].spread          = apvts.getRawParameterValue (id + "spread")->load();
     }
 
-    // LFOs
+    // ==========================================
+    // CALCUL DES LFO
+    // ==========================================
     const double lfoRateValues[] = { 4.0, 2.0, 1.0, 0.5, 0.25 };
-    float lfoAmpMod    = 1.0f;
+    float lfoAmpMod = 1.0f;
     float lfoPitchMult = 1.0f;
 
-    auto* ph = getPlayHead();
-    if (ph != nullptr)
+    if (auto* ph = getPlayHead())
     {
         auto position = ph->getPosition();
         if (position.hasValue() && position->getIsPlaying())
         {
-            auto bpmOpt = position->getBpm();
-            auto ppqOpt = position->getPpqPosition();
-
-            if (bpmOpt.hasValue() && ppqOpt.hasValue())
+            if (auto ppqOpt = position->getPpqPosition())
             {
                 double ppq = *ppqOpt;
-
-                int    ampWave  = (int) apvts.getRawParameterValue ("lfoAmp_wave") ->load();
-                float  ampDepth = apvts.getRawParameterValue ("lfoAmp_depth")->load();
-                double ampRate  = lfoRateValues[(int) apvts.getRawParameterValue ("lfoAmp_rate")->load()];
+                
+                // LFO Amp
+                int ampWave = (int) apvts.getRawParameterValue ("lfoAmp_wave")->load();
+                float ampDepth = apvts.getRawParameterValue ("lfoAmp_depth")->load();
+                double ampRate = lfoRateValues[juce::jlimit(0, 4, (int)apvts.getRawParameterValue("lfoAmp_rate")->load())];
                 lfoAmpPhase = std::fmod (ppq, ampRate) / ampRate;
-                float ampLFO = computeLFO (lfoAmpPhase, ampWave);
-                lfoAmpMod = 1.0f - ampDepth * (1.0f - (ampLFO + 1.0f) * 0.5f);
+                lfoAmpMod = 1.0f - ampDepth * (1.0f - (computeLFO (lfoAmpPhase, ampWave) + 1.0f) * 0.5f);
 
-                int    pitchWave  = (int) apvts.getRawParameterValue ("lfoPitch_wave") ->load();
-                float  pitchDepth = apvts.getRawParameterValue ("lfoPitch_depth")->load();
-                double pitchRate  = lfoRateValues[(int) apvts.getRawParameterValue ("lfoPitch_rate")->load()];
+                // LFO Pitch
+                int pitchWave = (int) apvts.getRawParameterValue ("lfoPitch_wave")->load();
+                float pitchDepth = apvts.getRawParameterValue ("lfoPitch_depth")->load();
+                double pitchRate = lfoRateValues[juce::jlimit(0, 4, (int)apvts.getRawParameterValue("lfoPitch_rate")->load())];
                 lfoPitchPhase = std::fmod (ppq, pitchRate) / pitchRate;
-                float pitchLFO = computeLFO (lfoPitchPhase, pitchWave);
-                lfoPitchMult = (float) std::pow (2.0, pitchLFO * pitchDepth / 12.0);
-
-                juce::ignoreUnused (bpmOpt);
+                lfoPitchMult = (float) std::pow (2.0, computeLFO (lfoPitchPhase, pitchWave) * pitchDepth / 12.0);
             }
         }
     }
 
-    // Push params to voices
-    for (int v = 0; v < synthesiser.getNumVoices(); ++v)
+    // ==========================================
+    // MISE À JOUR ET FILTRAGE DES VOIX
+    // ==========================================
+    for (int i = 0; i < synthesiser.getNumVoices(); ++i)
     {
-        if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice (v)))
+        if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice(i)))
         {
+            // CRUCIAL : On définit si la voix est utilisable par JUCE
+            // En mode mono, seule la voix 0 est "Enabled"
+            bool isVoiceActive = monoMode ? (i == 0) : true;
+            voice->setEnabled(isVoiceActive);
+            
+            // On transmet les réglages à la voix
+            voice->setMonoConfig(monoMode, (i == 0)); // Pour que startNote sache quoi faire
             voice->setADSRParameters (adsrParams);
+            voice->setGlideParams (monoMode, glideVal);
+            voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
+
             for (int o = 0; o < 3; ++o)
                 voice->setOscParams (o, oscParams[o]);
-            voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
         }
     }
 
+    // ==========================================
+    // RENDU AUDIO
+    // ==========================================
     synthesiser.renderNextBlock (buffer, midiMessages, 0, buffer.getNumSamples());
 
-    // Filters — applied in series: HP first, then LP
-    bool   lpEnabled = apvts.getRawParameterValue ("lp_enabled")->load() > 0.5f;
-    bool   hpEnabled = apvts.getRawParameterValue ("hp_enabled")->load() > 0.5f;
-    float  lpCutoff  = apvts.getRawParameterValue ("lp_cutoff") ->load();
-    float  hpCutoff  = apvts.getRawParameterValue ("hp_cutoff") ->load();
+    // ==========================================
+    // POST-PROCESSING (Filtres & Gain)
+    // ==========================================
+    float lpCutoff = apvts.getRawParameterValue ("lp_cutoff")->load();
+    float hpCutoff = apvts.getRawParameterValue ("hp_cutoff")->load();
+    hpCutoff = std::min (hpCutoff, lpCutoff); // Sécurité
 
-    // Enforce constraint: HP can never exceed LP
-    hpCutoff = std::min (hpCutoff, lpCutoff);
-
-    auto block   = juce::dsp::AudioBlock<float> (buffer);
+    auto block = juce::dsp::AudioBlock<float> (buffer);
     auto context = juce::dsp::ProcessContextReplacing<float> (block);
 
-    if (hpEnabled)
+    if (apvts.getRawParameterValue ("hp_enabled")->load() > 0.5f)
     {
         highPassFilter.setCutoffFrequency (hpCutoff);
         highPassFilter.process (context);
     }
-    if (lpEnabled)
+
+    if (apvts.getRawParameterValue ("lp_enabled")->load() > 0.5f)
     {
         lowPassFilter.setCutoffFrequency (lpCutoff);
         lowPassFilter.process (context);
     }
 
-    // Master volume
-    float masterVol = apvts.getRawParameterValue ("master_vol")->load();
     buffer.applyGain (masterVol);
 }
 

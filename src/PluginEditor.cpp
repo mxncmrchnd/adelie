@@ -712,6 +712,42 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     keyboardComponent.setScrollButtonsVisible (false);
     keyboardComponent.setKeyWidth (25.0f);
 
+    // Poly / Mono mode buttons
+    styleLabel (modeLabel, "MODE");
+    addAndMakeVisible (modeLabel);
+
+    styleRateButton (polyButton, "POLY");
+    polyButton.onClick = [this]()
+    {
+        if (auto* param = processorRef.apvts.getParameter ("mono"))
+            param->setValueNotifyingHost (0.0f);
+        updateMonoButtons();
+    };
+    addAndMakeVisible (polyButton);
+
+    styleRateButton (monoButton, "MONO");
+    monoButton.onClick = [this]()
+    {
+        if (auto* param = processorRef.apvts.getParameter ("mono"))
+            param->setValueNotifyingHost (1.0f);
+        updateMonoButtons();
+    };
+    addAndMakeVisible (monoButton);
+
+    updateMonoButtons();
+
+    // Glide slider
+    glideSlider.setSliderStyle (juce::Slider::LinearBarVertical);
+    glideSlider.setColour (juce::Slider::trackColourId, grey());
+    glideSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    addAndMakeVisible (glideSlider);
+
+    styleLabel (glideLabel, "GLIDE");
+    addAndMakeVisible (glideLabel);
+
+    glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        p.apvts, "glide", glideSlider);
+
     // Master volume slider
     masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical); // Look moderne type "barre"
     masterVolSlider.setColour (juce::Slider::trackColourId, grey());
@@ -738,8 +774,11 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor()
     // Clear lambdas that capture 'this'
     lpCutoffKnob.onValueChange = nullptr;
     hpCutoffKnob.onValueChange = nullptr;
+    polyButton.onClick = nullptr;
+    monoButton.onClick = nullptr;
 
     // Reset all attachments before sliders/buttons are destroyed
+    glideAttachment.reset();
     lpCutoffAttachment.reset();
     hpCutoffAttachment.reset();
     lpEnabledAttachment.reset();
@@ -753,11 +792,22 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor()
 void AdelieAudioProcessorEditor::timerCallback()
 {
     stopTimer();
+    updateMonoButtons();
     repaint();
 
     // Force child components to repaint as well
     for (int i = 0; i < getNumChildComponents(); ++i)
         getChildComponent (i)->repaint();
+}
+
+void AdelieAudioProcessorEditor::updateMonoButtons()
+{
+    bool isMono = processorRef.apvts.getRawParameterValue ("mono")->load() > 0.5f;
+
+    polyButton.setColour (juce::TextButton::buttonColourId,  !isMono ? juce::Colour (0xff3a3a3a) : darkBtn());
+    polyButton.setColour (juce::TextButton::textColourOffId, !isMono ? grey() : dimGrey());
+    monoButton.setColour (juce::TextButton::buttonColourId,   isMono ? juce::Colour (0xff3a3a3a) : darkBtn());
+    monoButton.setColour (juce::TextButton::textColourOffId,  isMono ? grey() : dimGrey());
 }
 
 void AdelieAudioProcessorEditor::paint (juce::Graphics& g)
@@ -778,9 +828,27 @@ void AdelieAudioProcessorEditor::resized()
     auto masterArea = bottomArea.removeFromRight (60);
     masterVolLabel.setBounds (masterArea.removeFromTop (18));
     masterVolSlider.setBounds (masterArea);
-    
-    // Le clavier prend le reste du bas (on laisse 10px d'espace avec le slider)
-    bottomArea.removeFromRight (10);
+
+    bottomArea.removeFromRight (6);
+
+    // --- Mode (POLY/MONO) + Glide, slotted between keyboard and master vol ---
+    auto modeGlideArea = bottomArea.removeFromRight (90);
+
+    // Left part: MODE label + POLY / MONO buttons
+    auto modeArea = modeGlideArea.removeFromLeft (52);
+    modeLabel.setBounds (modeArea.removeFromTop (16));
+    int btnH = modeArea.getHeight() / 2;
+    polyButton.setBounds (modeArea.removeFromTop (btnH).reduced (1, 1));
+    monoButton.setBounds (modeArea.reduced (1, 1));
+
+    // Right part: GLIDE label + vertical slider
+    modeGlideArea.removeFromLeft (4);
+    glideLabel.setBounds (modeGlideArea.removeFromTop (16));
+    glideSlider.setBounds (modeGlideArea.reduced (3, 0));
+
+    bottomArea.removeFromRight (6);
+
+    // Le clavier prend le reste du bas
     keyboardComponent.setBounds (bottomArea.reduced (0, 5));
 
     // --- ÉTAPE 2 : LE RESTE DE L'INTERFACE ---

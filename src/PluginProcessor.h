@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <vector>
 
 //==============================================================================
 struct OscParams
@@ -30,11 +31,28 @@ public:
     void setADSRParameters (const juce::ADSR::Parameters& params);
     void setOscParams (int oscIndex, const OscParams& params);
     void setLFOModulation (float ampMod, float pitchMult);
+    void setGlideParams (bool mono, float glideTime);
+
+    void setMonoConfig(bool mono, bool first) {
+        isMonoMode = mono;
+        isFirstVoice = first;
+    }
+
+    bool canPlayNote() { return isEnabled; }
+    void setEnabled(bool shouldBeEnabled) { isEnabled = shouldBeEnabled; }   
 
 private:
     static constexpr int numOscillators  = 3;
     static constexpr int maxUnisonVoices = 8;
 
+    bool isMonoMode = false;
+    bool isFirstVoice = false;
+    float glideTime = -1.0f;
+    std::vector<int> heldNotes;
+    bool isEnabled = true;
+    
+    juce::LinearSmoothedValue<float> smoothedPitch; // Pour le glissement de fréquence
+    float lastTargetPitch = 0.0f;
     struct OscState
     {
         OscParams params;
@@ -57,6 +75,7 @@ private:
 
     void        computeAngleDeltas (int oscIndex);
     static float generateSample (int waveType, double angle, juce::Random& rng);
+
 };
 
 //==============================================================================
@@ -105,6 +124,7 @@ public:
     juce::MidiKeyboardState keyboardState;
 
 private:
+    bool lastMonoMode = false;
     juce::Synthesiser synthesiser;
     static constexpr int numVoices = 8;
 
@@ -115,6 +135,8 @@ private:
     juce::dsp::StateVariableTPTFilter<float> highPassFilter;
 
     static float computeLFO (double phase, int waveType);
+
+    SynthVoice* currentMonoVoice = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessor)
 };

@@ -187,9 +187,18 @@ private:
     
     NoTextKeyboard keyboardComponent;
 
+    // Poly / Mono + Glide
+    juce::TextButton polyButton, monoButton;
+    juce::Label      modeLabel;
+    juce::Slider     glideSlider;
+    juce::Label      glideLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> glideAttachment;
+
     juce::Slider masterVolSlider;
     juce::Label  masterVolLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;
+
+    void updateMonoButtons();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessorEditor)
 };
