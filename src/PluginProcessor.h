@@ -31,7 +31,6 @@ public:
     void setADSRParameters (const juce::ADSR::Parameters& params);
     void setOscParams (int oscIndex, const OscParams& params);
     void setLFOModulation (float ampMod, float pitchMult);
-    void setGlideParams (bool mono, float glideTime);
 
     void setMonoConfig(bool mono, bool first) {
         isMonoMode = mono;
@@ -47,12 +46,9 @@ private:
 
     bool isMonoMode = false;
     bool isFirstVoice = false;
-    float glideTime = -1.0f;
     std::vector<int> heldNotes;
     bool isEnabled = true;
-    
-    juce::LinearSmoothedValue<float> smoothedPitch; // Pour le glissement de fréquence
-    float lastTargetPitch = 0.0f;
+
     struct OscState
     {
         OscParams params;

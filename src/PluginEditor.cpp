@@ -736,18 +736,6 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
 
     updateMonoButtons();
 
-    // Glide slider
-    glideSlider.setSliderStyle (juce::Slider::LinearBarVertical);
-    glideSlider.setColour (juce::Slider::trackColourId, grey());
-    glideSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    addAndMakeVisible (glideSlider);
-
-    styleLabel (glideLabel, "GLIDE");
-    addAndMakeVisible (glideLabel);
-
-    glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
-        p.apvts, "glide", glideSlider);
-
     // Master volume slider
     masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical); // Look moderne type "barre"
     masterVolSlider.setColour (juce::Slider::trackColourId, grey());
@@ -778,7 +766,6 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor()
     monoButton.onClick = nullptr;
 
     // Reset all attachments before sliders/buttons are destroyed
-    glideAttachment.reset();
     lpCutoffAttachment.reset();
     hpCutoffAttachment.reset();
     lpEnabledAttachment.reset();
@@ -831,20 +818,12 @@ void AdelieAudioProcessorEditor::resized()
 
     bottomArea.removeFromRight (6);
 
-    // --- Mode (POLY/MONO) + Glide, slotted between keyboard and master vol ---
-    auto modeGlideArea = bottomArea.removeFromRight (90);
-
-    // Left part: MODE label + POLY / MONO buttons
-    auto modeArea = modeGlideArea.removeFromLeft (52);
+    // --- Mode (POLY/MONO)slotted between keyboard and master vol ---
+    auto modeArea = bottomArea.removeFromRight (90);
     modeLabel.setBounds (modeArea.removeFromTop (16));
     int btnH = modeArea.getHeight() / 2;
     polyButton.setBounds (modeArea.removeFromTop (btnH).reduced (1, 1));
     monoButton.setBounds (modeArea.reduced (1, 1));
-
-    // Right part: GLIDE label + vertical slider
-    modeGlideArea.removeFromLeft (4);
-    glideLabel.setBounds (modeGlideArea.removeFromTop (16));
-    glideSlider.setBounds (modeGlideArea.reduced (3, 0));
 
     bottomArea.removeFromRight (6);
 

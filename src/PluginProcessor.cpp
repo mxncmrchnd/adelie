@@ -10,20 +10,11 @@ bool SynthVoice::canPlaySound (juce::SynthesiserSound* sound)
 
 void SynthVoice::startNote(int midiNoteNumber, float velocity, juce::SynthesiserSound*, int)
 {
-    float targetPitch = (float)midiNoteNumber;
 
     if (isMonoMode)
     {
-        // Mono legato: glide to new note without resetting smoothedPitch
-        if (!heldNotes.empty())
+        if (heldNotes.empty())
         {
-            // Keep current smoothedPitch value, just set new target
-            smoothedPitch.setTargetValue(targetPitch);
-        }
-        else
-        {
-            // First mono note: initialize smoothedPitch
-            smoothedPitch.setCurrentAndTargetValue(targetPitch);
             level = velocity * 0.15f;
             adsr.noteOn();
         }
@@ -35,7 +26,6 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity, juce::Synthesiser
     else
     {
         // Poly: retrigger note normally
-        smoothedPitch.setCurrentAndTargetValue(targetPitch);
         level = velocity * 0.15f;
         adsr.noteOn();
         heldNotes.push_back(midiNoteNumber);
@@ -48,14 +38,6 @@ void SynthVoice::stopNote(float velocity, bool allowTailOff)
     {
         // Remove current note from legato stack
         heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), getCurrentlyPlayingNote()), heldNotes.end());
-
-        if (!heldNotes.empty())
-        {
-            // Glide to previous note instead of cutting
-            int nextNote = heldNotes.back();
-            smoothedPitch.setTargetValue((float)nextNote);
-            return; 
-        }
     }
 
     // Poly or last mono note: release normally
@@ -81,7 +63,6 @@ void SynthVoice::setADSRParameters (const juce::ADSR::Parameters& params)
 void SynthVoice::setOscParams (int oscIndex, const OscParams& params)
 {
     oscStates[oscIndex].params = params;
-    computeAngleDeltas (oscIndex);
 }
 
 void SynthVoice::setLFOModulation (float ampMod, float pitchMult)
@@ -90,27 +71,9 @@ void SynthVoice::setLFOModulation (float ampMod, float pitchMult)
     lfoPitchMult = pitchMult;
 }
 
-void SynthVoice::computeAngleDeltas (int oscIndex)
+void SynthVoice::computeAngleDeltas (int /*oscIndex*/)
 {
-    auto& state  = oscStates[oscIndex];
-    auto& params = state.params;
-
-    if (! params.enabled) return;
-
-    int n = juce::jlimit (1, maxUnisonVoices, params.numUnisonVoices);
-
-    for (int v = 0; v < n; ++v)
-    {
-        double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
-
-        // On ne calcule plus freq ici ! On ne fait que le Pan
-        float panPos = (float)spacing * params.spread;
-        panPos = juce::jlimit (-1.0f, 1.0f, panPos);
-        
-        float angle = (panPos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-        state.panL[v] = std::cos(angle);
-        state.panR[v] = std::sin(angle);
-    }
+    
 }
 
 float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng)
@@ -130,16 +93,6 @@ float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng)
     }
 }
 
-void SynthVoice::setGlideParams(bool mono, float gTime)
-{
-    isMonoMode = mono;
-    double sr = getSampleRate();
-    if (sr <= 0) sr = 44100.0;
-
-    glideTime = std::max(0.001f, gTime);
-    smoothedPitch.reset(sr, glideTime);
-}
-
 void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples)
 {
     if (!adsr.isActive())
@@ -149,89 +102,84 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int sta
     }
 
     const double sr = getSampleRate();
-    const int updateRate = 16; // control-rate block size
-    int samplesRemaining = numSamples;
+    const bool isStereo = outputBuffer.getNumChannels() >= 2;
+    const float currentPitch = (float)getCurrentlyPlayingNote();
 
-    while (samplesRemaining > 0)
+    // Pre-loop: compute pan and initial angleDeltas (no glide, pitch is constant per block)
+    for (int o = 0; o < numOscillators; ++o)
     {
-        int samplesThisBlock = std::min(samplesRemaining, updateRate);
+        auto& state = oscStates[o];
+        if (!state.params.enabled) continue;
 
-        // --- CONTROL RATE CALCULATIONS (per block) ---
-        float blockPitch = smoothedPitch.getNextValue(); // base pitch for this block
+        int n = juce::jlimit(1, maxUnisonVoices, state.params.numUnisonVoices);
+        for (int v = 0; v < n; ++v)
+        {
+            double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
+            double detune  = std::pow(2.0, (spacing * state.params.detuneCents) / 1200.0);
 
-        // Precompute angleDeltas per oscillator/unison
+            double freq = juce::MidiMessage::getMidiNoteInHertz(
+                currentPitch + state.params.pitchSemitones) * detune;
+
+            state.angleDeltas[v] = (freq / sr)
+                                 * juce::MathConstants<double>::twoPi
+                                 * lfoPitchMult;
+
+            float panPos   = juce::jlimit(-1.0f, 1.0f, (float)spacing * state.params.spread);
+            float panAngle = (panPos + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            state.panL[v]  = std::cos(panAngle);
+            state.panR[v]  = std::sin(panAngle);
+        }
+    }
+
+    for (int s = 0; s < numSamples; ++s)
+    {
+        float adsrGain   = adsr.getNextSample();
+        float leftSample = 0.0f, rightSample = 0.0f;
+
         for (int o = 0; o < numOscillators; ++o)
         {
             auto& state = oscStates[o];
             if (!state.params.enabled) continue;
 
             int n = juce::jlimit(1, maxUnisonVoices, state.params.numUnisonVoices);
+            float oscL = 0.0f, oscR = 0.0f;
 
             for (int v = 0; v < n; ++v)
             {
-                double spacing = (n > 1) ? (double(v) / (n - 1) * 2.0 - 1.0) : 0.0;
-                double detune = std::pow(2.0, (spacing * state.params.detuneCents) / 1200.0);
+                float sample = generateSample(state.params.waveType, state.angles[v], noiseRandom);
+                oscL += sample * state.panL[v];
+                oscR += sample * state.panR[v];
 
-                double baseFreq = juce::MidiMessage::getMidiNoteInHertz(blockPitch + state.params.pitchSemitones);
-                state.angleDeltas[v] = (baseFreq * detune / sr) * juce::MathConstants<double>::twoPi * (double)lfoPitchMult;
+                state.angles[v] += state.angleDeltas[v];
+                if (state.angles[v] >= juce::MathConstants<double>::twoPi)
+                    state.angles[v] -= juce::MathConstants<double>::twoPi;
             }
+
+            float unisonGain = 1.0f / std::sqrt((float)n);
+            leftSample  += oscL * unisonGain * state.params.volume;
+            rightSample += oscR * unisonGain * state.params.volume;
         }
 
-        // --- AUDIO RATE LOOP (per sample) ---
-        for (int s = 0; s < samplesThisBlock; ++s)
+        float finalL = leftSample  * level * adsrGain * lfoAmpMod;
+        float finalR = rightSample * level * adsrGain * lfoAmpMod;
+
+        if (isStereo)
         {
-            float currentPitch = smoothedPitch.getNextValue(); // sample-accurate pitch
-            float currentAdsrGain = adsr.getNextSample();
-
-            double pitchRatio = std::pow(2.0, (currentPitch - blockPitch) / 12.0);
-
-            float leftSample = 0.0f;
-            float rightSample = 0.0f;
-
-            for (int o = 0; o < numOscillators; ++o)
-            {
-                auto& state = oscStates[o];
-                if (!state.params.enabled) continue;
-
-                int n = juce::jlimit(1, maxUnisonVoices, state.params.numUnisonVoices);
-                float oscL = 0.0f;
-                float oscR = 0.0f;
-
-                for (int v = 0; v < n; ++v)
-                {
-                    // --- SAMPLE-ACCURATE GLIDE WITHOUT CLICK ---
-                    state.angles[v] += state.angleDeltas[v] * pitchRatio;
-                    if (state.angles[v] >= juce::MathConstants<double>::twoPi)
-                        state.angles[v] -= juce::MathConstants<double>::twoPi;
-
-                    float sample = generateSample(state.params.waveType, state.angles[v], noiseRandom);
-                    oscL += sample * (float)state.panL[v];
-                    oscR += sample * (float)state.panR[v];
-                }
-
-                float unisonGain = 1.0f / std::sqrt((float)n);
-                leftSample  += oscL * unisonGain * state.params.volume;
-                rightSample += oscR * unisonGain * state.params.volume;
-            }
-
-            // Apply ADSR and LFO amplitude
-            float finalL = leftSample  * level * currentAdsrGain * lfoAmpMod;
-            float finalR = rightSample * level * currentAdsrGain * lfoAmpMod;
-
-            if (outputBuffer.getNumChannels() >= 2)
-            {
-                outputBuffer.addSample(0, startSample, finalL);
-                outputBuffer.addSample(1, startSample, finalR);
-            }
-            else if (outputBuffer.getNumChannels() == 1)
-            {
-                outputBuffer.addSample(0, startSample, (finalL + finalR) * 0.5f);
-            }
-
-            ++startSample;
+            outputBuffer.addSample(0, startSample, finalL);
+            outputBuffer.addSample(1, startSample, finalR);
+        }
+        else
+        {
+            outputBuffer.addSample(0, startSample, (finalL + finalR) * 0.5f);
         }
 
-        samplesRemaining -= samplesThisBlock;
+        ++startSample;
+
+        if (!adsr.isActive())
+        {
+            clearCurrentNote();
+            break;
+        }
     }
 }
 
@@ -323,8 +271,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::create
 
     // Mono + glide
     params.push_back (std::make_unique<juce::AudioParameterBool> ("mono", "Mono Mode", false));
-    params.push_back (std::make_unique<juce::AudioParameterFloat> ("glide", "Glide", 
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f, 0.5f), 0.0f));
 
     // Master volume
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -350,7 +296,7 @@ AdelieAudioProcessor::AdelieAudioProcessor()
 
 AdelieAudioProcessor::~AdelieAudioProcessor() {}
 
-const juce::String AdelieAudioProcessor::getName() const { return JucePlugin_Name; }
+const juce::String AdelieAudioProcessor::getName() const { return "Adelie"; }
 
 bool AdelieAudioProcessor::acceptsMidi() const
 {
@@ -432,7 +378,6 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // RÉCUPÉRATION DES PARAMÈTRES (APVTS)
     // ==========================================
     bool monoMode = apvts.getRawParameterValue ("mono")->load() > 0.5f;
-    float glideVal = apvts.getRawParameterValue ("glide")->load();
     float masterVol = apvts.getRawParameterValue ("master_vol")->load();
 
     juce::ADSR::Parameters adsrParams;
@@ -502,7 +447,6 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             // On transmet les réglages à la voix
             voice->setMonoConfig(monoMode, (i == 0)); // Pour que startNote sache quoi faire
             voice->setADSRParameters (adsrParams);
-            voice->setGlideParams (monoMode, glideVal);
             voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
 
             for (int o = 0; o < 3; ++o)

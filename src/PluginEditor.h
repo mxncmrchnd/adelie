@@ -190,9 +190,6 @@ private:
     // Poly / Mono + Glide
     juce::TextButton polyButton, monoButton;
     juce::Label      modeLabel;
-    juce::Slider     glideSlider;
-    juce::Label      glideLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> glideAttachment;
 
     juce::Slider masterVolSlider;
     juce::Label  masterVolLabel;
