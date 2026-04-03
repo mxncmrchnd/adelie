@@ -120,7 +120,7 @@ private:
 
     static constexpr int numRateButtons = 5;
     juce::TextButton rateButtons[5];
-    const juce::String rateLabels[5] = { "1/1", "1/2", "1/4", "1/8", "1/16" };
+    const juce::String rateLabels[5] = { "1/4", "1/8", "1/16", "1/32", "1/64" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LFOSection)
 };

@@ -395,7 +395,7 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // ==========================================
     // CALCUL DES LFO
     // ==========================================
-    const double lfoRateValues[] = { 4.0, 2.0, 1.0, 0.5, 0.25 }; // in beats
+    const double lfoRateValues[] = { 1.0, 0.5, 0.25, 0.125, 0.0625 }; // in beats
 
     int   ampWave   = (int) apvts.getRawParameterValue ("lfoAmp_wave")->load();
     float ampDepth  = apvts.getRawParameterValue ("lfoAmp_depth")->load();
