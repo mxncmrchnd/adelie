@@ -367,16 +367,9 @@ bool AdelieAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
-    
-    // 1. Nettoyage impératif du buffer
     buffer.clear();
-
-    // 2. Mise à jour de l'état du clavier
     keyboardState.processNextMidiBuffer (midiMessages, 0, buffer.getNumSamples(), true);
 
-    // ==========================================
-    // RÉCUPÉRATION DES PARAMÈTRES (APVTS)
-    // ==========================================
     bool monoMode = apvts.getRawParameterValue ("mono")->load() > 0.5f;
     float masterVol = apvts.getRawParameterValue ("master_vol")->load();
 
@@ -402,10 +395,20 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // ==========================================
     // CALCUL DES LFO
     // ==========================================
-    const double lfoRateValues[] = { 4.0, 2.0, 1.0, 0.5, 0.25 };
-    float lfoAmpMod = 1.0f;
-    float lfoPitchMult = 1.0f;
+    const double lfoRateValues[] = { 4.0, 2.0, 1.0, 0.5, 0.25 }; // in beats
 
+    int   ampWave   = (int) apvts.getRawParameterValue ("lfoAmp_wave")->load();
+    float ampDepth  = apvts.getRawParameterValue ("lfoAmp_depth")->load();
+    int   ampRateIdx = juce::jlimit (0, 4, (int) apvts.getRawParameterValue ("lfoAmp_rate")->load());
+    double ampRate  = lfoRateValues[ampRateIdx];
+
+    int   pitchWave  = (int) apvts.getRawParameterValue ("lfoPitch_wave")->load();
+    float pitchDepth = apvts.getRawParameterValue ("lfoPitch_depth")->load();
+    int   pitchRateIdx = juce::jlimit (0, 4, (int) apvts.getRawParameterValue ("lfoPitch_rate")->load());
+    double pitchRate = lfoRateValues[pitchRateIdx];
+
+    // Try to sync phase to transport; fall back to free-running
+    bool synced = false;
     if (auto* ph = getPlayHead())
     {
         auto position = ph->getPosition();
@@ -413,24 +416,26 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             if (auto ppqOpt = position->getPpqPosition())
             {
-                double ppq = *ppqOpt;
-                
-                // LFO Amp
-                int ampWave = (int) apvts.getRawParameterValue ("lfoAmp_wave")->load();
-                float ampDepth = apvts.getRawParameterValue ("lfoAmp_depth")->load();
-                double ampRate = lfoRateValues[juce::jlimit(0, 4, (int)apvts.getRawParameterValue("lfoAmp_rate")->load())];
-                lfoAmpPhase = std::fmod (ppq, ampRate) / ampRate;
-                lfoAmpMod = 1.0f - ampDepth * (1.0f - (computeLFO (lfoAmpPhase, ampWave) + 1.0f) * 0.5f);
-
-                // LFO Pitch
-                int pitchWave = (int) apvts.getRawParameterValue ("lfoPitch_wave")->load();
-                float pitchDepth = apvts.getRawParameterValue ("lfoPitch_depth")->load();
-                double pitchRate = lfoRateValues[juce::jlimit(0, 4, (int)apvts.getRawParameterValue("lfoPitch_rate")->load())];
+                double ppq  = *ppqOpt;
+                lfoAmpPhase   = std::fmod (ppq, ampRate)   / ampRate;
                 lfoPitchPhase = std::fmod (ppq, pitchRate) / pitchRate;
-                lfoPitchMult = (float) std::pow (2.0, computeLFO (lfoPitchPhase, pitchWave) * pitchDepth / 12.0);
+                synced = true;
             }
         }
     }
+
+    if (!synced)
+    {
+        // Free-running: assume 120 BPM as base tempo for beat-synced rates
+        const double beatsPerSecond = 120.0 / 60.0;
+        double blockBeats = (buffer.getNumSamples() / getSampleRate()) * beatsPerSecond;
+
+        lfoAmpPhase   = std::fmod (lfoAmpPhase   + blockBeats / ampRate,   1.0);
+        lfoPitchPhase = std::fmod (lfoPitchPhase + blockBeats / pitchRate, 1.0);
+    }
+
+    float lfoAmpMod    = 1.0f - ampDepth   * (1.0f - (computeLFO (lfoAmpPhase,   ampWave)   + 1.0f) * 0.5f);
+    float lfoPitchMult = (float) std::pow (2.0, computeLFO (lfoPitchPhase, pitchWave) * pitchDepth / 12.0);
 
     // ==========================================
     // MISE À JOUR ET FILTRAGE DES VOIX
