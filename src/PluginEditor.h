@@ -113,7 +113,6 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         ~AdelieAudioProcessorEditor() override;
         void paint  (juce::Graphics&) override;
         void resized() override;
-
     private:
         void timerCallback() override;
         AdelieAudioProcessor& processorRef;
@@ -139,7 +138,11 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         NoTextKeyboard keyboardComponent;
         // Poly / Mono + Glide
         juce::TextButton polyButton, monoButton;
-        juce::Label      modeLabel;
+        juce::Label modeLabel;
+        juce::Slider glideSlider;
+        juce::Label glideLabel;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> glideAttachment;
+        // Master volume slider
         juce::Slider masterVolSlider;
         juce::Label  masterVolLabel;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;

@@ -592,10 +592,18 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     };
     addAndMakeVisible (monoButton);
     updateMonoButtons();
+    // Glide slider
+    glideSlider.setSliderStyle(juce::Slider::LinearVertical);
+    glideSlider.setColour(juce::Slider::trackColourId, grey());
+    glideSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    addAndMakeVisible(glideSlider);
+    styleLabel(glideLabel, "GLIDE");
+    addAndMakeVisible(glideLabel);
+    glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, "glide", glideSlider);
     // Master volume slider
-    masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical); // Look moderne type "barre"
+    masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical);
     masterVolSlider.setColour (juce::Slider::trackColourId, grey());
-    masterVolSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); // On cache le texte pour gagner de la place
+    masterVolSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (masterVolSlider);
     styleLabel (masterVolLabel, "VOL");
     addAndMakeVisible (masterVolLabel);
@@ -624,6 +632,7 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor() {
     decayAttachment.reset();
     sustainAttachment.reset();
     releaseAttachment.reset();
+    glideAttachment.reset();
 }
 
 void AdelieAudioProcessorEditor::timerCallback() {
@@ -653,11 +662,15 @@ void AdelieAudioProcessorEditor::resized() {
     masterVolLabel.setBounds (masterArea.removeFromTop (18));
     masterVolSlider.setBounds (masterArea);
     bottomArea.removeFromRight (6);
-    auto modeArea = bottomArea.removeFromRight (90);
+    auto modeGlideArea = bottomArea.removeFromRight(90);
+    auto modeArea = modeGlideArea.removeFromLeft (52);
     modeLabel.setBounds (modeArea.removeFromTop (16));
     int btnH = modeArea.getHeight() / 2;
     polyButton.setBounds (modeArea.removeFromTop (btnH).reduced (1, 1));
     monoButton.setBounds (modeArea.reduced (1, 1));
+    modeGlideArea.removeFromLeft(4);
+    glideLabel.setBounds(modeGlideArea.removeFromTop(16));
+    glideSlider.setBounds(modeGlideArea.reduced(3,0));
     bottomArea.removeFromRight (6);
     keyboardComponent.setBounds (bottomArea.reduced (0, 5));
     area.removeFromBottom (10);

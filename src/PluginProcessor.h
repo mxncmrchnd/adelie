@@ -34,7 +34,8 @@ class SynthVoice : public juce::SynthesiserVoice {
             isFirstVoice = first;
         }
         bool canPlayNote() { return isEnabled; }
-        void setEnabled(bool shouldBeEnabled) { isEnabled = shouldBeEnabled; }   
+        void setEnabled(bool shouldBeEnabled) { isEnabled = shouldBeEnabled; }  
+        void setGlideTime (float seconds, double sampleRate); 
     private:
         static constexpr int numOscillators  = 3;
         static constexpr int maxUnisonVoices = 8;
@@ -56,6 +57,12 @@ class SynthVoice : public juce::SynthesiserVoice {
         float lfoPitchMult = 1.0f;
         juce::ADSR   adsr;
         juce::Random noiseRandom;
+        //  glide parameters
+        float currentNotePitch = 60.0f;
+        float targetNotePitch = 60.0f;
+        float glideCoeff = 0.0f;
+        bool glideActive = false;
+        // private functions
         static float generateSample (int waveType, double angle, juce::Random& rng);
 };
 
