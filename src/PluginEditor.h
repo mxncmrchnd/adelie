@@ -146,6 +146,9 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         juce::Slider masterVolSlider;
         juce::Label  masterVolLabel;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;
+        // logo
+        juce::Image logoImage;
+    juce::Rectangle<int> logoBounds;
         void updateMonoButtons();
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessorEditor)
 };

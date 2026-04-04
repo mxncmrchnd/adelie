@@ -110,12 +110,12 @@ void WaveButton::paint (juce::Graphics& g) {
 OscillatorStrip::OscillatorStrip (int i, AdelieAudioProcessor& p)
     : oscIndex (i), processorRef (p), idPrefix ("osc" + juce::String (i + 1) + "_") {
     // Enable button
-    enableButton.setButtonText ("ON");
+    enableButton.setButtonText (juce::String(oscIndex + 1));
     enableButton.setClickingTogglesState (true);
-    enableButton.setColour (juce::TextButton::buttonOnColourId,  juce::Colour (0xff3a3a3a));
-    enableButton.setColour (juce::TextButton::buttonColourId,    darkBtn());
-    enableButton.setColour (juce::TextButton::textColourOnId,    grey());
-    enableButton.setColour (juce::TextButton::textColourOffId,   dimGrey());
+    enableButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a3a3a));
+    enableButton.setColour (juce::TextButton::buttonColourId, darkBtn());
+    enableButton.setColour (juce::TextButton::textColourOnId, grey());
+    enableButton.setColour (juce::TextButton::textColourOffId, dimGrey());
     addAndMakeVisible (enableButton);
     enableAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         p.apvts, idPrefix + "enabled", enableButton);
@@ -198,19 +198,14 @@ void OscillatorStrip::paint (juce::Graphics& g) {
     g.fillRoundedRectangle (bounds, 6.0f);
     g.setColour (border());
     g.drawRoundedRectangle (bounds, 6.0f, 0.5f);
-    // OSC label
-    g.setFont (getGeoformFont (12.0f));
-    g.setColour (grey());
-    g.drawText ("OSC " + juce::String (oscIndex + 1),
-                6, 4, 46, 26, juce::Justification::centredLeft);
 }
 
 void OscillatorStrip::resized() {
     auto area = getLocalBounds().reduced (4);
     // Top row: enable + label space + wave buttons
     auto topRow = area.removeFromTop (32);
-    enableButton.setBounds (topRow.removeFromLeft (34).reduced (2));
-    topRow.removeFromLeft (46); // space for "OSC X" label painted in paint()
+    auto btnArea = topRow.removeFromLeft (28);
+    enableButton.setBounds (btnArea.withSizeKeepingCentre (24, 24));
     int waveW = topRow.getWidth() / numWaves;
     for (int i = 0; i < numWaves; ++i)
         waveButtons[i].setBounds (topRow.removeFromLeft (waveW).reduced (2));
@@ -266,17 +261,17 @@ void ADSRDisplay::paint (juce::Graphics& g) {
     float total     = attack + decay + sDuration + release;
     float w = bounds.getWidth(), h = bounds.getHeight();
     float x0 = bounds.getX(), bot = bounds.getBottom(), top = bounds.getY() + 3.0f;
-    float aX = x0 + (attack / total)                                        * w;
-    float dX = x0 + ((attack + decay) / total)                              * w;
-    float sX = x0 + ((attack + decay + sDuration) / total)                  * w;
+    float aX = x0 + (attack / total) * w;
+    float dX = x0 + ((attack + decay) / total) * w;
+    float sX = x0 + ((attack + decay + sDuration) / total) * w;
     float rX = x0 + w;
     float sY = bot - sustain * (bot - top);
     juce::Path path;
     path.startNewSubPath (x0,  bot);
-    path.lineTo          (aX,  top);
-    path.lineTo          (dX,  sY);
-    path.lineTo          (sX,  sY);
-    path.lineTo          (rX,  bot);
+    path.lineTo (aX,  top);
+    path.lineTo (dX,  sY);
+    path.lineTo (sX,  sY);
+    path.lineTo (rX,  bot);
     juce::Path fill = path;
     fill.lineTo (rX, bot);
     fill.lineTo (x0, bot);
@@ -471,8 +466,8 @@ void FilterDisplay::paint (juce::Graphics& g) {
     g.setColour (dimGrey());
     for (float freq : { 100.0f, 1000.0f, 10000.0f }) {
         float x = freqToX (freq);
-        juce::String label = freq >= 1000.0f ? juce::String ((int)(freq/1000)) + "k" : juce::String ((int)freq);
-        g.drawText (label, (int)x - 12, (int)bounds.getBottom() - 14, 24, 12, juce::Justification::centred);
+        juce::String label = freq >= 1000.0f ? juce::String ((int)(freq/1000)) + " kHz" : juce::String ((int)freq) + " Hz";
+        g.drawText (label, (int)x - 25, (int)bounds.getBottom() - 14, 50, 12, juce::Justification::centred);
     }
 }
 
@@ -496,10 +491,10 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible (osc3Strip);
     // ADSR
     addAndMakeVisible (adsrDisplay);
-    styleKnob (attackKnob);  attackKnob.setNumDecimalPlacesToDisplay (3);  styleLabel (attackLabel,  "A"); addAndMakeVisible (attackKnob);  addAndMakeVisible (attackLabel);
-    styleKnob (decayKnob);   decayKnob.setNumDecimalPlacesToDisplay (3);   styleLabel (decayLabel,   "D"); addAndMakeVisible (decayKnob);   addAndMakeVisible (decayLabel);
-    styleKnob (sustainKnob); sustainKnob.setNumDecimalPlacesToDisplay (3); styleLabel (sustainLabel, "S"); addAndMakeVisible (sustainKnob); addAndMakeVisible (sustainLabel);
-    styleKnob (releaseKnob); releaseKnob.setNumDecimalPlacesToDisplay (3); styleLabel (releaseLabel, "R"); addAndMakeVisible (releaseKnob); addAndMakeVisible (releaseLabel);
+    styleKnob (attackKnob);  attackKnob.setNumDecimalPlacesToDisplay (3);  styleLabel (attackLabel,  "Attack"); addAndMakeVisible (attackKnob);  addAndMakeVisible (attackLabel);
+    styleKnob (decayKnob);   decayKnob.setNumDecimalPlacesToDisplay (3);   styleLabel (decayLabel,   "Decay"); addAndMakeVisible (decayKnob);   addAndMakeVisible (decayLabel);
+    styleKnob (sustainKnob); sustainKnob.setNumDecimalPlacesToDisplay (3); styleLabel (sustainLabel, "Sustain"); addAndMakeVisible (sustainKnob); addAndMakeVisible (sustainLabel);
+    styleKnob (releaseKnob); releaseKnob.setNumDecimalPlacesToDisplay (3); styleLabel (releaseLabel, "Release"); addAndMakeVisible (releaseKnob); addAndMakeVisible (releaseLabel);
     attackAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, "attack",  attackKnob);
     decayAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, "decay",   decayKnob);
     sustainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, "sustain", sustainKnob);
@@ -519,24 +514,24 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible (filterDisplay);
     lpEnabledButton.setButtonText ("LP");
     lpEnabledButton.setClickingTogglesState (true);
-    lpEnabledButton.setColour (juce::TextButton::buttonOnColourId,  juce::Colour (0xff3a3a3a));
-    lpEnabledButton.setColour (juce::TextButton::buttonColourId,    darkBtn());
-    lpEnabledButton.setColour (juce::TextButton::textColourOnId,    grey());
-    lpEnabledButton.setColour (juce::TextButton::textColourOffId,   dimGrey());
+    lpEnabledButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a3a3a));
+    lpEnabledButton.setColour (juce::TextButton::buttonColourId, darkBtn());
+    lpEnabledButton.setColour (juce::TextButton::textColourOnId, grey());
+    lpEnabledButton.setColour (juce::TextButton::textColourOffId, dimGrey());
     addAndMakeVisible (lpEnabledButton);
     lpEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         p.apvts, "lp_enabled", lpEnabledButton);
     hpEnabledButton.setButtonText ("HP");
     hpEnabledButton.setClickingTogglesState (true);
-    hpEnabledButton.setColour (juce::TextButton::buttonOnColourId,  juce::Colour (0xff3a3a3a));
-    hpEnabledButton.setColour (juce::TextButton::buttonColourId,    darkBtn());
-    hpEnabledButton.setColour (juce::TextButton::textColourOnId,    grey());
-    hpEnabledButton.setColour (juce::TextButton::textColourOffId,   dimGrey());
+    hpEnabledButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a3a3a));
+    hpEnabledButton.setColour (juce::TextButton::buttonColourId, darkBtn());
+    hpEnabledButton.setColour (juce::TextButton::textColourOnId, grey());
+    hpEnabledButton.setColour (juce::TextButton::textColourOffId, dimGrey());
     addAndMakeVisible (hpEnabledButton);
     hpEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         p.apvts, "hp_enabled", hpEnabledButton);
     styleKnob (lpCutoffKnob);
-    lpCutoffKnob.setColour (juce::Slider::rotarySliderFillColourId,    grey());
+    lpCutoffKnob.setColour (juce::Slider::rotarySliderFillColourId, grey());
     lpCutoffKnob.setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colour (0xff333333));
     styleLabel (lpLabel, "LP Cutoff");
     addAndMakeVisible (lpCutoffKnob);
@@ -601,7 +596,7 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible(glideLabel);
     glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, "glide", glideSlider);
     // Master volume slider
-    masterVolSlider.setSliderStyle (juce::Slider::LinearBarVertical);
+    masterVolSlider.setSliderStyle (juce::Slider::LinearVertical);
     masterVolSlider.setColour (juce::Slider::trackColourId, grey());
     masterVolSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (masterVolSlider);
@@ -609,6 +604,11 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible (masterVolLabel);
     masterVolAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         p.apvts, "master_vol", masterVolSlider);
+    // logo
+    logoImage = juce::ImageCache::getFromMemory(
+        BinaryData::logo_png,
+        BinaryData::logo_pngSize
+    );
     setResizable (false, false);
     setSize (1000, 520);
     startTimer (100);
@@ -654,10 +654,17 @@ void AdelieAudioProcessorEditor::updateMonoButtons() {
 
 void AdelieAudioProcessorEditor::paint (juce::Graphics& g) {
     g.fillAll (darkBg());
+    if(!logoImage.isNull()){
+        g.drawImage (logoImage,
+             logoBounds.toFloat(),
+             juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+    }
 }
 void AdelieAudioProcessorEditor::resized() {
     auto area = getLocalBounds().reduced (10);
     auto bottomArea = area.removeFromBottom (85); 
+    auto logoArea = bottomArea.removeFromRight(60);
+    logoBounds = logoArea.reduced (4);
     auto masterArea = bottomArea.removeFromRight (60);
     masterVolLabel.setBounds (masterArea.removeFromTop (18));
     masterVolSlider.setBounds (masterArea);
@@ -681,13 +688,20 @@ void AdelieAudioProcessorEditor::resized() {
     osc1Strip.setBounds (leftSide.removeFromTop (oscH));
     osc2Strip.setBounds (leftSide.removeFromTop (oscH));
     osc3Strip.setBounds (leftSide);
-    adsrDisplay.setBounds (rightSide.removeFromTop (50));
-    auto adsrKnobs = rightSide.removeFromTop (70);
+    adsrDisplay.setBounds (rightSide.removeFromTop (60));
+    auto adsrKnobs = rightSide.removeFromTop (90);
     int knobW = adsrKnobs.getWidth() / 4;
-    attackKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
-    decayKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
-    sustainKnob.setBounds (adsrKnobs.removeFromLeft (knobW));
-    releaseKnob.setBounds (adsrKnobs);
+    auto layoutKnob = [] (juce::Rectangle<int> area,
+                        juce::Slider& knob,
+                        juce::Label& label) {
+        auto labelArea = area.removeFromBottom (16);
+        label.setBounds (labelArea);
+        knob.setBounds (area);
+    };
+    layoutKnob (adsrKnobs.removeFromLeft (knobW), attackKnob, attackLabel);
+    layoutKnob (adsrKnobs.removeFromLeft (knobW), decayKnob, decayLabel);
+    layoutKnob (adsrKnobs.removeFromLeft (knobW), sustainKnob, sustainLabel);
+    layoutKnob (adsrKnobs, releaseKnob, releaseLabel);
     auto lfoRow = rightSide.removeFromTop (130).reduced (0, 5);
     lfoAmpSection.setBounds (lfoRow.removeFromLeft (lfoRow.getWidth() / 2).reduced (2, 0));
     lfoPitchSection.setBounds (lfoRow.reduced (2, 0));
