@@ -1,6 +1,6 @@
 # Adelie
 
-A small substractive synth, by Maxence Marchand, 2026.
+A small subtractive synth, by Maxence Marchand, 2026.
 
 ![Version](https://img.shields.io/badge/version-1.0.0-808080?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL%20v3-808080?style=flat-square)
