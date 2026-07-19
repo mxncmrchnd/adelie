@@ -4,7 +4,6 @@ A small subtractive synth, by Maxence Marchand, 2026.
 
 ![Version](https://img.shields.io/badge/version-1.0.0-808080?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL%20v3-808080?style=flat-square)
-![Platform](https://img.shields.io/badge/platform-Windows-808080?style=flat-square)
 ![Language](https://img.shields.io/badge/language-C%2B%2B-808080?style=flat-square)
 ![Downloads](https://img.shields.io/github/downloads/mxncmrchnd/adelie/total?style=flat-square&color=808080)
 ![Repo Size](https://img.shields.io/github/repo-size/mxncmrchnd/adelie?style=flat-square&color=808080)
@@ -31,15 +30,14 @@ Download if from the [latest release](https://github.com/mxncmrchnd/adelie/relea
 ```bash
 git clone https://github.com/mxncmrchnd/adelie.git
 cd adelie
-cmake -B build -DJUCE_DIR=path/to/JUCE
+cmake -B build
 cmake --build build --config Release
 ```
 
 Built plugin will be found in `adelie/build/Adelie_artefacts/Release`.
 
 ## Requirements
- 
-- Windows 10 or later
+
 - A VST3-compatible DAW (FL Studio, Ableton, Reaper, etc.)
 
 ## Features
