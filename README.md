@@ -23,7 +23,7 @@ A small subtractive synth, by Maxence Marchand, 2026.
 
 ### Direct download
 
-Download if from the [latest release](https://github.com/mxncmrchnd/adelie/releases/download/v1.0.0/Adelie.zip), and drop the `Adelie.vst3` folder to your location of choice.
+Download if from the [latest Windows release](https://github.com/mxncmrchnd/adelie/releases/download/v1.0.0/adelie_1_0_0_win.zip) or the [latest Linux release](https://github.com/mxncmrchnd/adelie/releases/download/v1.0.0/adelie_1_0_0_linux.zip), and drop the `Adelie.vst3` folder to your location of choice.
 
 ### Build from source
 
