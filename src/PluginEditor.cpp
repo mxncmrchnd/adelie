@@ -5,9 +5,9 @@
 
 // Helpers
 // Font loading
-static juce::Font getGeoformFont (float size) {
+static juce::Font getManropeRegularFont (float size) {
     static auto typeface = juce::Typeface::createSystemTypefaceFor (
-        BinaryData::Geoform_otf, BinaryData::Geoform_otfSize);
+        BinaryData::ManropeRegular_ttf, BinaryData::ManropeRegular_ttfSize);
     return juce::Font (juce::FontOptions (typeface)).withHeight (size);
 }
 // Colors
@@ -30,7 +30,7 @@ static void styleKnob (juce::Slider& s) {
 static void styleLabel (juce::Label& l, const juce::String& text) {
     l.setText (text, juce::dontSendNotification);
     l.setJustificationType (juce::Justification::centred);
-    l.setFont (getGeoformFont (11.0f));
+    l.setFont (getManropeRegularFont (11.0f));
     l.setColour (juce::Label::textColourId, grey());
 }
 // Buttons for rates
@@ -364,7 +364,7 @@ void LFOSection::paint (juce::Graphics& g) {
     g.setColour (border());
     g.drawRoundedRectangle (bounds, 6.0f, 0.5f);
     // Title
-    g.setFont (getGeoformFont (11.0f));
+    g.setFont (getManropeRegularFont (11.0f));
     g.setColour (grey());
     g.drawText (title, 8, 4, 100, 14, juce::Justification::centredLeft);
     // LFO wave preview (top right of section)
@@ -462,7 +462,7 @@ void FilterDisplay::paint (juce::Graphics& g) {
     g.setColour (grey());
     g.strokePath (response, juce::PathStrokeType (1.5f));
     // Frequency labels
-    g.setFont (getGeoformFont (9.0f));
+    g.setFont (getManropeRegularFont (9.0f));
     g.setColour (dimGrey());
     for (float freq : { 100.0f, 1000.0f, 10000.0f }) {
         float x = freqToX (freq);

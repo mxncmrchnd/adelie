@@ -38,7 +38,7 @@ juce_add_binary_data(AdelieAssets
     NAMESPACE BinaryData
     SOURCES
         assets/logo.png
-        assets/Geoform.otf)
+        assets/ManropeRegular.ttf)
 
 target_compile_options(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,COMPILE_OPTIONS>)
 target_include_directories(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,INCLUDE_DIRECTORIES>)
