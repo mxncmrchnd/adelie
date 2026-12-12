@@ -1,0 +1,25 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
+
+// Shared look of the basic UI (to be replaced by a LookAndFeel in the UI rework)
+namespace Style
+{
+    juce::Font font (float size);
+
+    inline juce::Colour grey()       { return juce::Colour (128, 128, 128); }
+    inline juce::Colour darkBg()     { return juce::Colour (0xff1a1a1a); }
+    inline juce::Colour panelBg()    { return juce::Colour (0xff222222); }
+    inline juce::Colour displayBg()  { return juce::Colour (0xff0d0d0d); }
+    inline juce::Colour border()     { return juce::Colour (0xff444444); }
+    inline juce::Colour dimGrey()    { return juce::Colour (0xff555555); }
+    inline juce::Colour darkBtn()    { return juce::Colour (0xff2a2a2a); }
+    inline juce::Colour activeBtn()  { return juce::Colour (0xff3a3a3a); }
+
+    void knob (juce::Slider& s);
+    void label (juce::Label& l, const juce::String& text);
+    void rateButton (juce::TextButton& button, const juce::String& text); // momentary, highlighted by code
+    void toggleButton (juce::TextButton& button, const juce::String& text); // on/off, attached to a parameter
+    void tabs (juce::TabbedComponent& t);
+    // rounded dark box used behind displays (envelope curve, filter response...)
+    void displayBox (juce::Graphics& g, juce::Rectangle<float> bounds);
+}

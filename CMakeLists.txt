@@ -60,7 +60,20 @@ target_include_directories(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,INCLUDE
 target_sources(Adelie
     PRIVATE
         src/PluginEditor.cpp
-        src/PluginProcessor.cpp)
+        src/PluginProcessor.cpp
+        src/Parameters.cpp
+        src/dsp/Oscillator.cpp
+        src/dsp/SynthVoice.cpp
+        src/dsp/VoiceFilter.cpp
+        src/ui/EnvelopeTab.cpp
+        src/ui/FilterTab.cpp
+        src/ui/LfoTab.cpp
+        src/ui/OscillatorTab.cpp
+        src/ui/Style.cpp
+        src/ui/WaveButton.cpp)
+
+# lets files include "Parameters.h", "dsp/...", "ui/..." from any folder
+target_include_directories(Adelie PRIVATE src)
 
 target_compile_definitions(Adelie
     PRIVATE
