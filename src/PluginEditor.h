@@ -131,10 +131,13 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         juce::TextButton lpEnabledButton, hpEnabledButton;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
             lpEnabledAttachment, hpEnabledAttachment;
-        juce::Slider lpCutoffKnob, hpCutoffKnob;
+        juce::TextButton lpSlopeButton, hpSlopeButton; // on = 24 dB/oct
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+            lpSlopeAttachment, hpSlopeAttachment;
+        juce::Slider lpCutoffKnob, hpCutoffKnob, lpResKnob, hpResKnob;
         juce::Label  lpLabel, hpLabel;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
-            lpCutoffAttachment, hpCutoffAttachment;
+            lpCutoffAttachment, hpCutoffAttachment, lpResAttachment, hpResAttachment;
         NoTextKeyboard keyboardComponent;
         // Poly / Mono + Glide
         juce::TextButton polyButton, monoButton;

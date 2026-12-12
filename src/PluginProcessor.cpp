@@ -1,6 +1,90 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+// VoiceFilter
+void VoiceFilter::getStageQs (int slope, float resonance, float& q0, float& q1) {
+    constexpr float maxQ = 10.0f;
+    // resonance 0 = flat (Butterworth) response, 1 = Q of maxQ on the resonant stage
+    auto resonantQ = [&] (float baseQ) { return baseQ * std::pow (maxQ / baseQ, juce::jlimit (0.0f, 1.0f, resonance)); };
+    if (slope == 0) {
+        q0 = resonantQ (0.7071f);   // 2nd-order Butterworth
+        q1 = 0.7071f;               // unused
+    } else {
+        q0 = 0.5412f;               // 4th-order Butterworth: two stages with these Qs
+        q1 = resonantQ (1.3066f);
+    }
+}
+
+void VoiceFilter::prepare (double newSampleRate, juce::dsp::StateVariableTPTFilterType type) {
+    sampleRate = newSampleRate;
+    juce::dsp::ProcessSpec spec { newSampleRate, 512, 2 };
+    for (auto& stage : stages) {
+        stage.prepare (spec);
+        stage.setType (type);
+    }
+    cutoff.reset (newSampleRate, 0.02); // 20 ms cutoff smoothing
+    prepared = true;
+    cutoff.setCurrentAndTargetValue (clampCutoff (params.cutoff));
+    applyCutoff (cutoff.getCurrentValue());
+    updateResonance();
+    for (auto& stage : stages)
+        stage.reset();
+}
+
+float VoiceFilter::clampCutoff (float hz) const {
+    return juce::jlimit (20.0f, (float) (sampleRate * 0.45), hz);
+}
+
+void VoiceFilter::setParams (const FilterParams& newParams) {
+    const auto old = params;
+    params = newParams;
+    if (!prepared) return;
+    cutoff.setTargetValue (clampCutoff (params.cutoff));
+    if (params.slope != old.slope || params.resonance != old.resonance)
+        updateResonance();
+    if (params.enabled && !old.enabled)
+        snapToTarget();          // just switched on: start from a clean state
+    else if (params.slope != old.slope)
+        stages[1].reset();       // second stage was idle (or is going idle)
+}
+
+void VoiceFilter::snapToTarget() {
+    if (!prepared) return;
+    cutoff.setCurrentAndTargetValue (cutoff.getTargetValue());
+    applyCutoff (cutoff.getCurrentValue());
+    for (auto& stage : stages)
+        stage.reset();
+}
+
+void VoiceFilter::advance (int numSamples) {
+    if (cutoff.isSmoothing())
+        applyCutoff (cutoff.skip (numSamples));
+}
+
+void VoiceFilter::applyCutoff (float hz) {
+    for (auto& stage : stages)
+        stage.setCutoffFrequency (hz);
+}
+
+void VoiceFilter::updateResonance() {
+    float q0, q1;
+    getStageQs (params.slope, params.resonance, q0, q1);
+    stages[0].setResonance (q0);
+    stages[1].setResonance (q1);
+}
+
+float VoiceFilter::processSample (int channel, float x) {
+    x = stages[0].processSample (channel, x);
+    if (params.slope == 1)
+        x = stages[1].processSample (channel, x);
+    return x;
+}
+
+void VoiceFilter::snapToZero() {
+    for (auto& stage : stages)
+        stage.snapToZero();
+}
+
 // SynthVoice : voices management
 bool SynthVoice::canPlaySound (juce::SynthesiserSound* sound) {
     if (!isEnabled) return false;
@@ -23,6 +107,8 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity, juce::Synthesiser
             currentNotePitch = (float)midiNoteNumber; // snap on first note
             adsr.reset();
             level = velocity * 0.15f;
+            lowPassFilter.snapToTarget();
+            highPassFilter.snapToTarget();
         }
         adsr.noteOn();
         heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), midiNoteNumber), heldNotes.end());
@@ -34,6 +120,8 @@ void SynthVoice::startNote(int midiNoteNumber, float velocity, juce::Synthesiser
         level = velocity * 0.15f;
         adsr.reset();
         adsr.noteOn();
+        lowPassFilter.snapToTarget();
+        highPassFilter.snapToTarget();
         heldNotes.push_back(midiNoteNumber);
     }
 }
@@ -72,6 +160,19 @@ void SynthVoice::setOscParams (int oscIndex, const OscParams& params) {
 void SynthVoice::setLFOModulation (float ampMod, float pitchMult) {
     lfoAmpMod    = ampMod;
     lfoPitchMult = pitchMult;
+}
+
+void SynthVoice::setFilterParams (const FilterParams& lowPass, const FilterParams& highPass) {
+    lowPassFilter.setParams (lowPass);
+    highPassFilter.setParams (highPass);
+}
+
+void SynthVoice::setCurrentPlaybackSampleRate (double newRate) {
+    juce::SynthesiserVoice::setCurrentPlaybackSampleRate (newRate);
+    if (newRate > 0.0) {
+        lowPassFilter.prepare  (newRate, juce::dsp::StateVariableTPTFilterType::lowpass);
+        highPassFilter.prepare (newRate, juce::dsp::StateVariableTPTFilterType::highpass);
+    }
 }
 
 float SynthVoice::generateSample (int waveType, double angle, juce::Random& rng) {
@@ -142,6 +243,10 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int sta
                 currentNotePitch = targetNotePitch;
             computeAngleDeltas(currentNotePitch);
         }
+        if (s % filterUpdateInterval == 0) {
+            highPassFilter.advance (filterUpdateInterval);
+            lowPassFilter.advance  (filterUpdateInterval);
+        }
         float adsrGain    = adsr.getNextSample();
         float leftSample  = 0.0f, rightSample = 0.0f;
         for (int o = 0; o < numOscillators; ++o) {
@@ -161,6 +266,15 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int sta
             leftSample  += oscL * unisonGain * state.params.volume;
             rightSample += oscR * unisonGain * state.params.volume;
         }
+        // filters (before the amp envelope, like a VCF -> VCA chain)
+        if (highPassFilter.isEnabled()) {
+            leftSample  = highPassFilter.processSample (0, leftSample);
+            rightSample = highPassFilter.processSample (1, rightSample);
+        }
+        if (lowPassFilter.isEnabled()) {
+            leftSample  = lowPassFilter.processSample (0, leftSample);
+            rightSample = lowPassFilter.processSample (1, rightSample);
+        }
         float finalL = leftSample  * level * adsrGain * lfoAmpMod;
         float finalR = rightSample * level * adsrGain * lfoAmpMod;
         if (isStereo) {
@@ -175,6 +289,8 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer, int sta
             break;
         }
     }
+    highPassFilter.snapToZero();
+    lowPassFilter.snapToZero();
 }
 
 //AdelieAudioProcessor
@@ -250,6 +366,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout AdelieAudioProcessor::create
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         "hp_cutoff", "HP Cutoff",
         juce::NormalisableRange<float> (20.0f, 20000.0f, 0.1f, 0.25f), 20.0f));
+    // Defaults (no resonance, 12 dB) give the same response as before these parameters existed
+    const juce::StringArray filterSlopes { "12 dB", "24 dB" };
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "lp_resonance", "LP Resonance", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "lp_slope", "LP Slope", filterSlopes, 0));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        "hp_resonance", "HP Resonance", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        "hp_slope", "HP Slope", filterSlopes, 0));
     // Mono + glide
     params.push_back (std::make_unique<juce::AudioParameterBool> ("mono", "Mono Mode", false));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -308,21 +434,10 @@ const juce::String AdelieAudioProcessor::getProgramName (int index) { juce::igno
 void AdelieAudioProcessor::changeProgramName (int index, const juce::String& newName) { juce::ignoreUnused (index, newName); }
 
 void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) {
-    synthesiser.setCurrentPlaybackSampleRate (sampleRate);
+    juce::ignoreUnused (samplesPerBlock);
+    synthesiser.setCurrentPlaybackSampleRate (sampleRate); // also prepares each voice's filters
     lfoAmpPhase   = 0.0;
     lfoPitchPhase = 0.0;
-    juce::dsp::ProcessSpec spec;
-    spec.sampleRate       = sampleRate;
-    spec.maximumBlockSize = (juce::uint32) samplesPerBlock;
-    spec.numChannels      = 2;
-    lowPassFilter.prepare (spec);
-    lowPassFilter.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
-    lowPassFilter.setResonance (0.7071f);
-    lowPassFilter.reset();
-    highPassFilter.prepare (spec);
-    highPassFilter.setType (juce::dsp::StateVariableTPTFilterType::highpass);
-    highPassFilter.setResonance (0.7071f);
-    highPassFilter.reset();
 }
 
 void AdelieAudioProcessor::releaseResources() {}
@@ -386,6 +501,16 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     float lfoAmpMod    = 1.0f - ampDepth   * (1.0f - (computeLFO (lfoAmpPhase,   ampWave)   + 1.0f) * 0.5f);
     float lfoPitchMult = (float) std::pow (2.0, computeLFO (lfoPitchPhase, pitchWave) * pitchDepth / 12.0);
+    // Filters (applied per voice)
+    FilterParams lpParams, hpParams;
+    lpParams.enabled   = apvts.getRawParameterValue ("lp_enabled")->load() > 0.5f;
+    lpParams.cutoff    = apvts.getRawParameterValue ("lp_cutoff")->load();
+    lpParams.resonance = apvts.getRawParameterValue ("lp_resonance")->load();
+    lpParams.slope     = (int) apvts.getRawParameterValue ("lp_slope")->load();
+    hpParams.enabled   = apvts.getRawParameterValue ("hp_enabled")->load() > 0.5f;
+    hpParams.cutoff    = std::min (apvts.getRawParameterValue ("hp_cutoff")->load(), lpParams.cutoff);
+    hpParams.resonance = apvts.getRawParameterValue ("hp_resonance")->load();
+    hpParams.slope     = (int) apvts.getRawParameterValue ("hp_slope")->load();
     // Voices update, and filters
     for (int i = 0; i < synthesiser.getNumVoices(); ++i) {
         if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice(i))) {
@@ -394,6 +519,7 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             voice->setMonoConfig(monoMode, (i == 0));
             voice->setADSRParameters (adsrParams);
             voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
+            voice->setFilterParams (lpParams, hpParams);
             float glideTime = monoMode
                 ? apvts.getRawParameterValue("glide")->load()
                 : 0.0f;
@@ -404,20 +530,6 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     // Audio rendering
     synthesiser.renderNextBlock (buffer, midiMessages, 0, buffer.getNumSamples());
-    // Post-processing
-    float lpCutoff = apvts.getRawParameterValue ("lp_cutoff")->load();
-    float hpCutoff = apvts.getRawParameterValue ("hp_cutoff")->load();
-    hpCutoff = std::min (hpCutoff, lpCutoff); // Sécurité
-    auto block = juce::dsp::AudioBlock<float> (buffer);
-    auto context = juce::dsp::ProcessContextReplacing<float> (block);
-    if (apvts.getRawParameterValue ("hp_enabled")->load() > 0.5f) {
-        highPassFilter.setCutoffFrequency (hpCutoff);
-        highPassFilter.process (context);
-    }
-    if (apvts.getRawParameterValue ("lp_enabled")->load() > 0.5f) {
-        lowPassFilter.setCutoffFrequency (lpCutoff);
-        lowPassFilter.process (context);
-    }
     buffer.applyGain (masterVol);
 }
 

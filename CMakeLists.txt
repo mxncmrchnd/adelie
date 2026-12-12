@@ -2,13 +2,27 @@ cmake_minimum_required(VERSION 3.22)
 
 project(Adelie VERSION 1.0.0)
 
-include(FetchContent)
-FetchContent_Declare(
-    juce
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG 8.0.8
-)
-FetchContent_MakeAvailable(juce)
+# JUCE: use a local checkout if JUCE_DIR is given (cmake -B build -DJUCE_DIR=path/to/JUCE),
+# otherwise download it.
+set(JUCE_DIR "" CACHE PATH "Local JUCE checkout (leave empty to download JUCE automatically)")
+
+if(JUCE_DIR)
+    add_subdirectory(${JUCE_DIR} JUCE)
+else()
+    include(FetchContent)
+    FetchContent_Declare(
+        juce
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 8.0.12
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(juce)
+endif()
+
+set(ADELIE_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND ADELIE_FORMATS AU)
+endif()
 
 set(VST3_COPY_DIR "D:/VST3")
 
@@ -23,7 +37,7 @@ juce_add_plugin(Adelie
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE Adel
     PLUGIN_CODE Ad31
-    FORMATS VST3 Standalone
+    FORMATS ${ADELIE_FORMATS}
     PRODUCT_NAME "Adelie")
 
 if(WIN32)

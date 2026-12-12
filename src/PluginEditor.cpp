@@ -399,13 +399,18 @@ void LFOSection::resized() {
 }
 
 // FilterDisplay
+static const char* const filterParamIDs[] = {
+    "lp_enabled", "lp_cutoff", "lp_resonance", "lp_slope",
+    "hp_enabled", "hp_cutoff", "hp_resonance", "hp_slope"
+};
+
 FilterDisplay::FilterDisplay (juce::AudioProcessorValueTreeState& a) : apvts (a) {
-    for (auto* id : { "lp_enabled", "lp_cutoff", "hp_enabled", "hp_cutoff" })
+    for (auto* id : filterParamIDs)
         apvts.addParameterListener (id, this);
 }
 
 FilterDisplay::~FilterDisplay() {
-    for (auto* id : { "lp_enabled", "lp_cutoff", "hp_enabled", "hp_cutoff" })
+    for (auto* id : filterParamIDs)
         apvts.removeParameterListener (id, this);
 }
 
@@ -422,11 +427,36 @@ void FilterDisplay::paint (juce::Graphics& g) {
     g.fillRoundedRectangle (bounds, 6.0f);
     g.setColour (border());
     g.drawRoundedRectangle (bounds, 6.0f, 0.5f);
-    bool  lpEnabled = apvts.getRawParameterValue ("lp_enabled")->load() > 0.5f;
-    bool  hpEnabled = apvts.getRawParameterValue ("hp_enabled")->load() > 0.5f;
-    float lpCutoff  = apvts.getRawParameterValue ("lp_cutoff") ->load();
-    float hpCutoff  = apvts.getRawParameterValue ("hp_cutoff") ->load();
-    hpCutoff = std::min (hpCutoff, lpCutoff);
+    auto load = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
+    bool  lpEnabled = load ("lp_enabled") > 0.5f;
+    bool  hpEnabled = load ("hp_enabled") > 0.5f;
+    float lpCutoff  = load ("lp_cutoff");
+    float hpCutoff  = std::min (load ("hp_cutoff"), lpCutoff);
+    int   lpSlope   = (int) load ("lp_slope");
+    int   hpSlope   = (int) load ("hp_slope");
+    float lpQ[2], hpQ[2];
+    VoiceFilter::getStageQs (lpSlope, load ("lp_resonance"), lpQ[0], lpQ[1]);
+    VoiceFilter::getStageQs (hpSlope, load ("hp_resonance"), hpQ[0], hpQ[1]);
+    // Magnitude of one 2nd-order stage (analog prototype), w = f / cutoff
+    auto stageMag = [] (float w, float q, bool highPass) {
+        float re = 1.0f - w * w, im = w / q;
+        float num = highPass ? w * w : 1.0f;
+        return num / std::sqrt (re * re + im * im);
+    };
+    auto responseDb = [&] (float freq) {
+        float mag = 1.0f;
+        if (hpEnabled) {
+            float w = freq / hpCutoff;
+            mag *= stageMag (w, hpQ[0], true);
+            if (hpSlope == 1) mag *= stageMag (w, hpQ[1], true);
+        }
+        if (lpEnabled) {
+            float w = freq / lpCutoff;
+            mag *= stageMag (w, lpQ[0], false);
+            if (lpSlope == 1) mag *= stageMag (w, lpQ[1], false);
+        }
+        return juce::Decibels::gainToDecibels (mag, -100.0f);
+    };
     // Map frequency (20-20000 Hz) to x using log scale
     auto freqToX = [&] (float freq) -> float{
         return bounds.getX() + bounds.getWidth() *
@@ -436,22 +466,19 @@ void FilterDisplay::paint (juce::Graphics& g) {
     float right = bounds.getRight();
     float top   = bounds.getY() + 4.0f;
     float bot   = bounds.getBottom() - 4.0f;
-    float rolloff = 30.0f;
-    float hpX = hpEnabled ? juce::jlimit (left, right, freqToX (hpCutoff)) : left;
-    float lpX = lpEnabled ? juce::jlimit (left, right, freqToX (lpCutoff)) : right;
+    // Vertical scale: +18 dB at the top, -30 dB at the bottom (leaves room for resonance peaks)
+    constexpr float maxDb = 18.0f, minDb = -30.0f;
+    auto dbToY = [&] (float db) {
+        return juce::jmap (juce::jlimit (minDb, maxDb, db), maxDb, minDb, top, bot);
+    };
     juce::Path response;
-    response.startNewSubPath (left, hpEnabled ? bot : top);
-    if (hpEnabled) {
-        response.lineTo (std::max (left, hpX - rolloff), bot);
-        response.lineTo (hpX, top);
-    }
-    response.lineTo (lpX, top);
-    if (lpEnabled) {
-        response.lineTo (std::min (right, lpX + rolloff), bot);
-        response.lineTo (right, bot);
-    }
-    else {
-        response.lineTo (right, top);
+    const int steps = juce::jmax (2, (int) (right - left));
+    for (int i = 0; i <= steps; ++i) {
+        float x    = left + (right - left) * (float) i / (float) steps;
+        float freq = 20.0f * std::pow (1000.0f, (float) i / (float) steps);
+        float y    = dbToY (responseDb (freq));
+        if (i == 0) response.startNewSubPath (x, y);
+        else        response.lineTo (x, y);
     }
     juce::Path fill = response;
     fill.lineTo (right, bot);
@@ -546,6 +573,36 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible (hpLabel);
     hpCutoffAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         p.apvts, "hp_cutoff", hpCutoffKnob);
+    // Resonance knobs
+    auto setupResKnob = [&] (juce::Slider& knob,
+                             std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>& attachment,
+                             const char* paramID) {
+        styleKnob (knob);
+        knob.setTooltip ("Resonance");
+        addAndMakeVisible (knob);
+        attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramID, knob);
+        // after the attachment, which overrides textFromValueFunction
+        knob.textFromValueFunction = [] (double v) { return "Res " + juce::String (juce::roundToInt (v * 100.0)) + "%"; };
+        knob.updateText();
+    };
+    setupResKnob (lpResKnob, lpResAttachment, "lp_resonance");
+    setupResKnob (hpResKnob, hpResAttachment, "hp_resonance");
+    // Slope toggles: lit = 24 dB/oct, dim = 12 dB/oct
+    auto setupSlopeButton = [&] (juce::TextButton& button,
+                                 std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& attachment,
+                                 const char* paramID) {
+        button.setButtonText ("24dB");
+        button.setTooltip ("Slope: 24 dB/oct when lit, 12 dB/oct when dim");
+        button.setClickingTogglesState (true);
+        button.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a3a3a));
+        button.setColour (juce::TextButton::buttonColourId,   darkBtn());
+        button.setColour (juce::TextButton::textColourOnId,   grey());
+        button.setColour (juce::TextButton::textColourOffId,  dimGrey());
+        addAndMakeVisible (button);
+        attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, paramID, button);
+    };
+    setupSlopeButton (lpSlopeButton, lpSlopeAttachment, "lp_slope");
+    setupSlopeButton (hpSlopeButton, hpSlopeAttachment, "hp_slope");
     // Filter constraint: HP can't exceed LP
     lpCutoffKnob.onValueChange = [this]() {
         float lp = (float) lpCutoffKnob.getValue();
@@ -628,6 +685,10 @@ AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor() {
     hpCutoffAttachment.reset();
     lpEnabledAttachment.reset();
     hpEnabledAttachment.reset();
+    lpResAttachment.reset();
+    hpResAttachment.reset();
+    lpSlopeAttachment.reset();
+    hpSlopeAttachment.reset();
     attackAttachment.reset();
     decayAttachment.reset();
     sustainAttachment.reset();
@@ -708,10 +769,18 @@ void AdelieAudioProcessorEditor::resized() {
     filterDisplay.setBounds (rightSide.removeFromTop (35));
     auto filterControls = rightSide;
     int fHalf = filterControls.getWidth() / 2;
-    auto lpZ = filterControls.removeFromLeft (fHalf).reduced (2);
-    lpEnabledButton.setBounds (lpZ.removeFromTop (20));
-    lpCutoffKnob.setBounds (lpZ);
-    auto hpZ = filterControls.reduced (2);
-    hpEnabledButton.setBounds (hpZ.removeFromTop (20));
-    hpCutoffKnob.setBounds (hpZ);
+    // Each half: [enable | 24dB] on top, [cutoff | resonance] knobs below
+    auto layoutFilter = [] (juce::Rectangle<int> zone, juce::TextButton& enable, juce::TextButton& slope,
+                            juce::Slider& cutoffKnob, juce::Slider& resKnob) {
+        auto buttons = zone.removeFromTop (20);
+        slope.setBounds  (buttons.removeFromRight (44));
+        buttons.removeFromRight (4);
+        enable.setBounds (buttons);
+        cutoffKnob.setBounds (zone.removeFromLeft (zone.getWidth() / 2));
+        resKnob.setBounds    (zone);
+    };
+    layoutFilter (filterControls.removeFromLeft (fHalf).reduced (2),
+                  lpEnabledButton, lpSlopeButton, lpCutoffKnob, lpResKnob);
+    layoutFilter (filterControls.reduced (2),
+                  hpEnabledButton, hpSlopeButton, hpCutoffKnob, hpResKnob);
 }
