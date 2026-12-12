@@ -62,12 +62,14 @@ target_sources(Adelie
         src/PluginEditor.cpp
         src/PluginProcessor.cpp
         src/Parameters.cpp
+        src/dsp/ModMatrix.cpp
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
         src/dsp/VoiceFilter.cpp
         src/ui/EnvelopeTab.cpp
         src/ui/FilterTab.cpp
         src/ui/LfoTab.cpp
+        src/ui/MidiTab.cpp
         src/ui/OscillatorTab.cpp
         src/ui/Style.cpp
         src/ui/WaveButton.cpp)

@@ -14,7 +14,7 @@ class FilterDisplay : public juce::Component,
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterDisplay)
 };
 
-// One filter (one tab of the Filters panel): on/off, 24 dB, cutoff, resonance
+// One filter (one tab of the Filters panel): on/off, 24 dB, cutoff, resonance, key tracking
 class FilterTab : public juce::Component {
     public:
         FilterTab (bool isLowPass, juce::AudioProcessorValueTreeState& state);
@@ -29,9 +29,9 @@ class FilterTab : public juce::Component {
         juce::AudioProcessorValueTreeState& apvts;
         FilterDisplay display;
         juce::TextButton enableButton, slopeButton; // slope lit = 24 dB/oct
-        juce::Slider cutoffKnob, resonanceKnob;
-        juce::Label  cutoffLabel, resonanceLabel;
+        juce::Slider cutoffKnob, resonanceKnob, keytrackKnob;
+        juce::Label  cutoffLabel, resonanceLabel, keytrackLabel;
         std::unique_ptr<ButtonAttachment> enableAttachment, slopeAttachment;
-        std::unique_ptr<SliderAttachment> cutoffAttachment, resonanceAttachment;
+        std::unique_ptr<SliderAttachment> cutoffAttachment, resonanceAttachment, keytrackAttachment;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterTab)
 };

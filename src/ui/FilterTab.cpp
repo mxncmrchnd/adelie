@@ -115,16 +115,23 @@ FilterTab::FilterTab (bool isLowPass, juce::AudioProcessorValueTreeState& state)
 
     Style::knob (cutoffKnob);
     Style::knob (resonanceKnob);
+    Style::knob (keytrackKnob);
     Style::label (cutoffLabel, "Cutoff");
     Style::label (resonanceLabel, "Resonance");
-    for (auto* c : std::initializer_list<juce::Component*> { &cutoffKnob, &resonanceKnob, &cutoffLabel, &resonanceLabel })
+    Style::label (keytrackLabel, "Key Track");
+    keytrackKnob.setTooltip ("How much the cutoff follows the note (100 %: one octave per octave, centred on middle C)");
+    for (auto* c : std::initializer_list<juce::Component*> { &cutoffKnob, &resonanceKnob, &keytrackKnob,
+                                                             &cutoffLabel, &resonanceLabel, &keytrackLabel })
         addAndMakeVisible (c);
     cutoffAttachment    = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpCutoff    : hpCutoff,    cutoffKnob);
     resonanceAttachment = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpResonance : hpResonance, resonanceKnob);
-    // after the attachment, which sets its own text functions
-    resonanceKnob.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
-    resonanceKnob.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue() / 100.0; };
-    resonanceKnob.updateText();
+    keytrackAttachment  = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpKeytrack  : hpKeytrack,  keytrackKnob);
+    // after the attachments, which set their own text functions
+    for (auto* knob : { &resonanceKnob, &keytrackKnob }) {
+        knob->textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
+        knob->valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue() / 100.0; };
+        knob->updateText();
+    }
     cutoffKnob.onValueChange = [this] { keepHighPassBelowLowPass(); };
 }
 
@@ -161,6 +168,8 @@ void FilterTab::resized() {
         label.setBounds (column.removeFromBottom (16));
         knob.setBounds (column);
     };
-    place (area.removeFromLeft (area.getWidth() / 2), cutoffKnob, cutoffLabel);
-    place (area, resonanceKnob, resonanceLabel);
+    const int knobW = area.getWidth() / 3;
+    place (area.removeFromLeft (knobW), cutoffKnob,    cutoffLabel);
+    place (area.removeFromLeft (knobW), resonanceKnob, resonanceLabel);
+    place (area,                        keytrackKnob,  keytrackLabel);
 }

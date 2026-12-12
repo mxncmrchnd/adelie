@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "dsp/ModMatrix.h"
 
 // Parameter IDs. They are saved in host projects and presets:
 // never rename them or reorder choice lists (see CLAUDE.md).
@@ -31,13 +32,31 @@ namespace ParamIDs
     {
         return "osc" + juce::String (index + 1) + "_" + suffix;
     }
-    // LFOs
-    inline constexpr const char* lfoAmpWave    = "lfoAmp_wave";
-    inline constexpr const char* lfoAmpDepth   = "lfoAmp_depth";
-    inline constexpr const char* lfoAmpRate    = "lfoAmp_rate";
-    inline constexpr const char* lfoPitchWave  = "lfoPitch_wave";
-    inline constexpr const char* lfoPitchDepth = "lfoPitch_depth";
-    inline constexpr const char* lfoPitchRate  = "lfoPitch_rate";
+    // LFOs. LFO 1 and 2 keep the IDs of the former amp and pitch LFOs ("lfoAmp_wave", "lfoPitch_rate"...)
+    inline constexpr const char* lfoWave   = "wave";
+    inline constexpr const char* lfoDepth  = "depth";
+    inline constexpr const char* lfoRate   = "rate";    // synced rate (choice)
+    inline constexpr const char* lfoSync   = "sync";    // on = synced rate, off = free rate in Hz
+    inline constexpr const char* lfoHz     = "hz";
+    inline constexpr const char* lfoRetrig = "retrig";
+    inline const char* lfoPrefix (int index) { return index == 0 ? "lfoAmp" : "lfoPitch"; } // index 0..1
+    inline juce::String lfo (int index, const char* suffix)
+    {
+        return juce::String (lfoPrefix (index)) + "_" + suffix;
+    }
+    // Mod envelope
+    inline constexpr const char* modEnvAttack  = "modenv_attack";
+    inline constexpr const char* modEnvDecay   = "modenv_decay";
+    inline constexpr const char* modEnvSustain = "modenv_sustain";
+    inline constexpr const char* modEnvRelease = "modenv_release";
+    // Modulation slots: "<source>_slot<n>_dest" / "_amount", e.g. "modenv_slot1_dest", "lfoAmp_slot2_amount"
+    juce::String slotDest   (int slot); // slot 0..ModSlots::count-1
+    juce::String slotAmount (int slot);
+    // MIDI expression and key tracking
+    inline constexpr const char* velocityToAmp = "vel_amp";
+    inline constexpr const char* bendRange     = "bend_range";
+    inline constexpr const char* lpKeytrack    = "lp_keytrack";
+    inline constexpr const char* hpKeytrack    = "hp_keytrack";
     // Filters
     inline constexpr const char* lpEnabled   = "lp_enabled";
     inline constexpr const char* lpCutoff    = "lp_cutoff";
@@ -60,8 +79,10 @@ namespace Params
     // Version of the saved state layout. Bump it when a saved value needs converting,
     // and add the conversion to AdelieAudioProcessor::migrateState.
     // 1 = Adelie 1.0.0 (no version attribute), 2 = per-voice filter with resonance/slope,
-    // 3 = oscillator extras (octave, fine, pulse width, pan, phase, sync/FM/ring).
-    constexpr int currentStateVersion = 3;
+    // 3 = oscillator extras (octave, fine, pulse width, pan, phase, sync/FM/ring),
+    // 4 = modulation engine (LFO depths become slot amounts, lfoPitch_depth range 0..12 -> 0..1).
+    constexpr int currentStateVersion = 4;
+    constexpr int numLfos = 2;
     inline constexpr const char* stateVersionProperty = "stateVersion";
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -77,12 +98,16 @@ struct ParameterRefs
     struct Osc    { Value enabled, wave, volume, pitch, detune, voices, spread,
                     octave, fine, pulseWidth, pan, phase,
                     sync = nullptr, fm = nullptr, ring = nullptr; }; // sync/fm/ring: osc 2 and 3 only
-    struct Filter { Value enabled, cutoff, resonance, slope; };
+    struct Filter { Value enabled, cutoff, resonance, slope, keytrack; };
+    struct Lfo    { Value wave, depth, rate, sync, hz, retrig; };
+    struct Slot   { Value destination, amount; };
 
     Value attack, decay, sustain, release;
+    Value modEnvAttack, modEnvDecay, modEnvSustain, modEnvRelease;
     Osc   osc[Params::numOscillators];
-    Value lfoAmpWave, lfoAmpDepth, lfoAmpRate;
-    Value lfoPitchWave, lfoPitchDepth, lfoPitchRate;
+    Lfo   lfo[Params::numLfos];
+    Slot  slot[ModSlots::count];
     Filter lowPass, highPass;
+    Value velocityToAmp, bendRange;
     Value mono, glide, masterVol;
 };

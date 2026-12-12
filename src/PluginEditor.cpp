@@ -21,8 +21,11 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
       hpTab (false, p.apvts),
       lpTab (true,  p.apvts),
       ampEnvTab (p.apvts, EnvelopeIDs { ParamIDs::attack, ParamIDs::decay, ParamIDs::sustain, ParamIDs::release }),
-      lfoAmpTab   ("lfoAmp",   p.apvts),
-      lfoPitchTab ("lfoPitch", p.apvts),
+      modEnvTab (p.apvts, EnvelopeIDs { ParamIDs::modEnvAttack, ParamIDs::modEnvDecay,
+                                        ParamIDs::modEnvSustain, ParamIDs::modEnvRelease }, ModSource::modEnv),
+      lfo1Tab (0, p.apvts),
+      lfo2Tab (1, p.apvts),
+      midiTab (p.apvts),
       keyboardComponent (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard) {
     setOpaque (true);
     // Panels and their tabs
@@ -32,9 +35,11 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     oscillatorPanel.addTab ("OSC 3", tabColour, &osc3Tab, false);
     filterPanel.addTab ("HIGH-PASS", tabColour, &hpTab, false);
     filterPanel.addTab ("LOW-PASS",  tabColour, &lpTab, false);
-    modulatorPanel.addTab ("AMP ENV",   tabColour, &ampEnvTab,   false);
-    modulatorPanel.addTab ("LFO AMP",   tabColour, &lfoAmpTab,   false);
-    modulatorPanel.addTab ("LFO PITCH", tabColour, &lfoPitchTab, false);
+    modulatorPanel.addTab ("AMP ENV", tabColour, &ampEnvTab, false);
+    modulatorPanel.addTab ("MOD ENV", tabColour, &modEnvTab, false);
+    modulatorPanel.addTab ("LFO 1",   tabColour, &lfo1Tab,   false);
+    modulatorPanel.addTab ("LFO 2",   tabColour, &lfo2Tab,   false);
+    modulatorPanel.addTab ("MIDI",    tabColour, &midiTab,   false);
     for (auto* panel : { &oscillatorPanel, &filterPanel, &modulatorPanel }) {
         Style::tabs (*panel);
         addAndMakeVisible (panel);

@@ -31,14 +31,17 @@ class AdelieAudioProcessor final : public juce::AudioProcessor {
         juce::MidiKeyboardState keyboardState;
 
     private:
-        void updateVoices (int numSamples);
+        void updateVoices (int numSamples, float modWheelStart, float aftertouchStart);
+        void scanMidiControllers (const juce::MidiBuffer& midi);
         void migrateState (juce::ValueTree& state, int fromVersion);
 
         static constexpr int numVoices = 16;
         ParameterRefs params;
         juce::Synthesiser synthesiser;
-        double lfoAmpPhase   = 0.0;
-        double lfoPitchPhase = 0.0;
+        double lfoPhase[Params::numLfos] = {}; // shared LFO positions in cycles, not wrapped (S&H counts cycles)
+        double lastBpm    = 120.0;              // kept when the host stops reporting a tempo
+        float  modWheel   = 0.0f;               // CC 1, 0..1
+        float  aftertouch = 0.0f;               // channel pressure, 0..1
         juce::SmoothedValue<float> masterGain;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessor)
 };

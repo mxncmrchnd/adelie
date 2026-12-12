@@ -53,9 +53,16 @@ void ADSRDisplay::paint (juce::Graphics& g) {
 }
 
 // EnvelopeTab
-EnvelopeTab::EnvelopeTab (juce::AudioProcessorValueTreeState& state, const EnvelopeIDs& envelopeIDs)
+EnvelopeTab::EnvelopeTab (juce::AudioProcessorValueTreeState& state, const EnvelopeIDs& envelopeIDs, int slotSource)
     : display (state, envelopeIDs) {
     addAndMakeVisible (display);
+    for (int s = 0; s < ModSlots::count; ++s) {
+        if (ModSlots::table[s].source != slotSource)
+            continue;
+        const auto title = "SLOT " + juce::String (ModSlots::table[s].indexInSource + 1);
+        slots.push_back (std::make_unique<ModSlotControl> (state, s, title));
+        addAndMakeVisible (*slots.back());
+    }
     auto setup = [&] (juce::Slider& knob, juce::Label& label, const char* name, const juce::String& id,
                       std::unique_ptr<SliderAttachment>& attachment, bool isTime) {
         Style::knob (knob);
@@ -78,6 +85,14 @@ EnvelopeTab::EnvelopeTab (juce::AudioProcessorValueTreeState& state, const Envel
 
 void EnvelopeTab::resized() {
     auto area = getLocalBounds().reduced (8);
+    if (!slots.empty()) {
+        auto slotColumn = area.removeFromRight (180);
+        area.removeFromRight (10);
+        for (auto& slot : slots) {
+            slot->setBounds (slotColumn.removeFromTop (ModSlotControl::preferredHeight));
+            slotColumn.removeFromTop (8);
+        }
+    }
     display.setBounds (area.removeFromTop (area.getHeight() / 2));
     area.removeFromTop (6);
     const int knobW = area.getWidth() / 4;

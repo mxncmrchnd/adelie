@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "dsp/Lfo.h"
+#include <optional>
 
 AdelieAudioProcessor::AdelieAudioProcessor()
     : AudioProcessor (BusesProperties()
@@ -45,8 +46,8 @@ bool AdelieAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) {
     juce::ignoreUnused (samplesPerBlock);
     synthesiser.setCurrentPlaybackSampleRate (sampleRate); // also prepares each voice
-    lfoAmpPhase   = 0.0;
-    lfoPitchPhase = 0.0;
+    for (auto& phase : lfoPhase)
+        phase = 0.0;
     masterGain.reset (sampleRate, 0.02); // 20 ms
     masterGain.setCurrentAndTargetValue (params.masterVol->load());
 }
@@ -56,21 +57,41 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
-    updateVoices (numSamples);
+    // the voices ramp the mod wheel and aftertouch from their previous value to the new one
+    const float modWheelStart   = modWheel;
+    const float aftertouchStart = aftertouch;
+    scanMidiControllers (midiMessages);
+    updateVoices (numSamples, modWheelStart, aftertouchStart);
     synthesiser.renderNextBlock (buffer, midiMessages, 0, numSamples);
     masterGain.setTargetValue (params.masterVol->load());
     masterGain.applyGain (buffer, numSamples);
 }
 
+// Keeps the last mod wheel (CC 1) and channel pressure values of the block
+void AdelieAudioProcessor::scanMidiControllers (const juce::MidiBuffer& midi) {
+    for (const auto metadata : midi) {
+        const auto message = metadata.getMessage();
+        if (message.isControllerOfType (1))
+            modWheel = (float) message.getControllerValue() / 127.0f;
+        else if (message.isChannelPressure())
+            aftertouch = (float) message.getChannelPressureValue() / 127.0f;
+    }
+}
+
 // Reads the parameters and passes them to every voice, once per block
-void AdelieAudioProcessor::updateVoices (int numSamples) {
+void AdelieAudioProcessor::updateVoices (int numSamples, float modWheelStart, float aftertouchStart) {
     const bool monoMode = params.mono->load() > 0.5f;
-    // Amp envelope
+    // Amp and mod envelopes
     juce::ADSR::Parameters adsrParams;
     adsrParams.attack  = params.attack->load();
     adsrParams.decay   = params.decay->load();
     adsrParams.sustain = params.sustain->load();
     adsrParams.release = params.release->load();
+    juce::ADSR::Parameters modEnvParams;
+    modEnvParams.attack  = params.modEnvAttack->load();
+    modEnvParams.decay   = params.modEnvDecay->load();
+    modEnvParams.sustain = params.modEnvSustain->load();
+    modEnvParams.release = params.modEnvRelease->load();
     // Oscillators
     OscParams oscParams[Params::numOscillators];
     for (int i = 0; i < Params::numOscillators; ++i) {
@@ -93,32 +114,60 @@ void AdelieAudioProcessor::updateVoices (int numSamples) {
             oscParams[i].ringMod  = p.ring->load() > 0.5f;
         }
     }
-    // LFOs: synced to the host position while it plays, else free-running at 120 BPM
-    const int    ampWave    = (int) params.lfoAmpWave->load();
-    const float  ampDepth   = params.lfoAmpDepth->load();
-    const double ampRate    = Lfo::rateInBeats ((int) params.lfoAmpRate->load());
-    const int    pitchWave  = (int) params.lfoPitchWave->load();
-    const float  pitchDepth = params.lfoPitchDepth->load();
-    const double pitchRate  = Lfo::rateInBeats ((int) params.lfoPitchRate->load());
-    bool synced = false;
+    // Modulation shared by all voices
+    VoiceModulation modulation;
+    modulation.blockSize       = numSamples;
+    modulation.modWheelStart   = modWheelStart;
+    modulation.modWheelEnd     = modWheel;
+    modulation.aftertouchStart = aftertouchStart;
+    modulation.aftertouchEnd   = aftertouch;
+    modulation.velocityToAmp   = params.velocityToAmp->load();
+    modulation.bendRange       = params.bendRange->load();
+    modulation.lpKeytrack      = params.lowPass.keytrack->load();
+    modulation.hpKeytrack      = params.highPass.keytrack->load();
+
+    // LFOs. Synced: host tempo (last known, else 120 BPM), locked to the host position while it plays.
+    // Free: rate in Hz. Retriggered LFOs keep their own phase in each voice.
+    std::optional<double> ppq;
     if (auto* playHead = getPlayHead()) {
         const auto position = playHead->getPosition();
-        if (position.hasValue() && position->getIsPlaying()) {
-            if (const auto ppq = position->getPpqPosition()) {
-                lfoAmpPhase   = std::fmod (*ppq, ampRate)   / ampRate;
-                lfoPitchPhase = std::fmod (*ppq, pitchRate) / pitchRate;
-                synced = true;
-            }
+        if (position.hasValue()) {
+            const auto bpm = position->getBpm();
+            if (bpm.hasValue() && *bpm > 0.0)
+                lastBpm = *bpm;
+            const auto hostPpq = position->getPpqPosition();
+            if (position->getIsPlaying() && hostPpq.hasValue())
+                ppq = *hostPpq;
         }
     }
-    if (!synced) {
-        const double beatsPerSecond = 120.0 / 60.0;
-        const double blockBeats = (numSamples / getSampleRate()) * beatsPerSecond;
-        lfoAmpPhase   = std::fmod (lfoAmpPhase   + blockBeats / ampRate,   1.0);
-        lfoPitchPhase = std::fmod (lfoPitchPhase + blockBeats / pitchRate, 1.0);
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+    float lfoDepth[Params::numLfos] = {};
+    for (int i = 0; i < Params::numLfos; ++i) {
+        const auto& p = params.lfo[i];
+        auto& lfo = modulation.lfo[i];
+        lfo.shape     = (int) p.wave->load();
+        lfo.retrigger = p.retrig->load() > 0.5f;
+        lfoDepth[i]   = p.depth->load();
+        const bool   synced     = p.sync->load() > 0.5f;
+        const double rateBeats  = Lfo::rateInBeats ((int) p.rate->load());
+        const double cyclesPerSecond = synced ? (lastBpm / 60.0) / rateBeats : (double) p.hz->load();
+        lfo.cyclesPerSample = cyclesPerSecond / sr;
+        if (synced && ppq.has_value())
+            lfoPhase[i] = *ppq / rateBeats;
+        lfo.blockStartPhase = lfoPhase[i];
+        lfoPhase[i] += lfo.cyclesPerSample * numSamples;
     }
-    const float lfoAmpMod    = 1.0f - ampDepth * (1.0f - (Lfo::shape (lfoAmpPhase, ampWave) + 1.0f) * 0.5f);
-    const float lfoPitchMult = (float) std::pow (2.0, Lfo::shape (lfoPitchPhase, pitchWave) * pitchDepth / 12.0);
+
+    // Slots. An LFO's depth scales the amounts of its slots.
+    for (int s = 0; s < ModSlots::count; ++s) {
+        const int source = ModSlots::table[s].source;
+        float amount = params.slot[s].amount->load();
+        if (source == ModSource::lfo1 || source == ModSource::lfo2)
+            amount *= lfoDepth[source - ModSource::lfo1];
+        modulation.routing.destination[s] = (int) params.slot[s].destination->load();
+        modulation.routing.amount[s]      = amount;
+    }
+
     // Filters (applied per voice). The HP cutoff never goes above the LP cutoff.
     FilterParams lpParams, hpParams;
     lpParams.enabled   = params.lowPass.enabled->load() > 0.5f;
@@ -135,7 +184,8 @@ void AdelieAudioProcessor::updateVoices (int numSamples) {
             voice->setEnabled (monoMode ? (i == 0) : true); // mono uses voice 0 only (until phase 4)
             voice->setMonoMode (monoMode);
             voice->setADSRParameters (adsrParams);
-            voice->setLFOModulation (lfoAmpMod, lfoPitchMult);
+            voice->setModEnvParameters (modEnvParams);
+            voice->setModulation (modulation);
             voice->setFilterParams (lpParams, hpParams);
             voice->setGlideTime (glideTime);
             for (int o = 0; o < Params::numOscillators; ++o)
@@ -167,9 +217,38 @@ void AdelieAudioProcessor::setStateInformation (const void* data, int sizeInByte
 
 // Brings a saved state up to the current layout before it is loaded.
 void AdelieAudioProcessor::migrateState (juce::ValueTree& state, int fromVersion) {
-    // Conversions for specific versions go here, oldest first, e.g.
-    //   if (fromVersion < 3) { ...convert the old LFO depth values (phase 3)... }
-    juce::ignoreUnused (fromVersion);
+    auto getValue = [&state] (const juce::String& id, float fallback) {
+        const auto child = state.getChildWithProperty ("id", id);
+        return child.isValid() ? (float) child.getProperty ("value", fallback) : fallback;
+    };
+    auto setValue = [&state] (const juce::String& id, float value) {
+        auto child = state.getChildWithProperty ("id", id);
+        if (!child.isValid()) {
+            child = juce::ValueTree ("PARAM");
+            child.setProperty ("id", id, nullptr);
+            state.appendChild (child, nullptr);
+        }
+        child.setProperty ("value", value, nullptr);
+    };
+
+    // Conversions for specific versions, oldest first
+    if (fromVersion < 4) {
+        // The hard-wired amp and pitch LFOs become LFO 1 and 2, routed through their first slot.
+        // Old depth defaults were 0. Pitch depth was in semitones (0..12): now a fraction of the
+        // slot's 12-semitone range.
+        const float ampDepth   = getValue (ParamIDs::lfo (0, ParamIDs::lfoDepth), 0.0f);
+        const float pitchDepth = getValue (ParamIDs::lfo (1, ParamIDs::lfoDepth), 0.0f);
+        setValue (ParamIDs::lfo (0, ParamIDs::lfoDepth), ampDepth);
+        setValue (ParamIDs::lfo (1, ParamIDs::lfoDepth), juce::jlimit (0.0f, 1.0f, pitchDepth / 12.0f));
+        const int ampSlot   = ModSlots::find (ModSource::lfo1, 0);
+        const int pitchSlot = ModSlots::find (ModSource::lfo2, 0);
+        setValue (ParamIDs::slotDest (ampSlot),     (float) ModDest::amp);
+        setValue (ParamIDs::slotAmount (ampSlot),   1.0f);
+        setValue (ParamIDs::slotDest (pitchSlot),   (float) ModDest::pitch);
+        setValue (ParamIDs::slotAmount (pitchSlot), 1.0f);
+        setValue (ParamIDs::lfo (0, ParamIDs::lfoSync), 1.0f); // old LFOs were always synced
+        setValue (ParamIDs::lfo (1, ParamIDs::lfoSync), 1.0f);
+    }
 
     // For every version: parameters missing from the state (added after it was saved) get their
     // default value. Otherwise the APVTS would keep whatever value the plugin currently has.

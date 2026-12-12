@@ -39,6 +39,23 @@ void Style::toggleButton (juce::TextButton& button, const juce::String& text) {
     button.setColour (juce::TextButton::textColourOffId,  dimGrey());
 }
 
+void Style::comboBox (juce::ComboBox& box) {
+    box.setColour (juce::ComboBox::backgroundColourId, darkBtn());
+    box.setColour (juce::ComboBox::textColourId,       grey());
+    box.setColour (juce::ComboBox::outlineColourId,    border());
+    box.setColour (juce::ComboBox::arrowColourId,      grey());
+}
+
+void Style::horizontalSlider (juce::Slider& s) {
+    s.setSliderStyle (juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 18);
+    s.setColour (juce::Slider::textBoxTextColourId,    grey());
+    s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    s.setColour (juce::Slider::trackColourId,          dimGrey());
+    s.setColour (juce::Slider::backgroundColourId,     juce::Colour (0xff333333));
+    s.setColour (juce::Slider::thumbColourId,          grey());
+}
+
 void Style::tabs (juce::TabbedComponent& t) {
     t.setTabBarDepth (26);
     t.setOutline (1);

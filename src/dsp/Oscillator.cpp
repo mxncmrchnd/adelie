@@ -13,15 +13,12 @@ namespace
 
 void Oscillator::prepare (double newSampleRate) {
     sampleRate = newSampleRate;
+    // 5 ms: short enough to follow the modulation (updated every 16 samples), long enough to avoid clicks
     for (auto* smoothed : { &volume, &pulseWidth, &fmAmount, &panLeft, &panRight })
-        smoothed->reset (newSampleRate, 0.02); // 20 ms
-    float left, right;
-    panGains (params.pan, left, right);
-    volume.setCurrentAndTargetValue (params.volume);
-    pulseWidth.setCurrentAndTargetValue (params.pulseWidth);
-    fmAmount.setCurrentAndTargetValue (params.fmAmount);
-    panLeft.setCurrentAndTargetValue (left);
-    panRight.setCurrentAndTargetValue (right);
+        smoothed->reset (newSampleRate, 0.005);
+    updateTargets();
+    for (auto* smoothed : { &volume, &pulseWidth, &fmAmount, &panLeft, &panRight })
+        smoothed->setCurrentAndTargetValue (smoothed->getTargetValue());
     updateUnison();
 }
 
@@ -30,15 +27,27 @@ void Oscillator::setParams (const OscParams& newParams) {
                             || newParams.detuneCents     != params.detuneCents
                             || newParams.spread          != params.spread;
     params = newParams;
-    volume.setTargetValue (params.volume);
-    pulseWidth.setTargetValue (params.pulseWidth);
-    fmAmount.setTargetValue (params.fmAmount);
-    float left, right;
-    panGains (params.pan, left, right);
-    panLeft.setTargetValue (left);
-    panRight.setTargetValue (right);
+    updateTargets();
     if (unisonChanged)
         updateUnison();
+}
+
+void Oscillator::setModulation (float volumeOffset, float pulseWidthOffset, float fmOffset, float panOffset) {
+    volumeMod     = volumeOffset;
+    pulseWidthMod = pulseWidthOffset;
+    fmMod         = fmOffset;
+    panMod        = panOffset;
+    updateTargets();
+}
+
+void Oscillator::updateTargets() {
+    volume.setTargetValue     (juce::jlimit (0.0f, 1.0f, params.volume + volumeMod));
+    pulseWidth.setTargetValue (juce::jlimit (0.05f, 0.95f, params.pulseWidth + pulseWidthMod));
+    fmAmount.setTargetValue   (juce::jlimit (0.0f, 1.0f, params.fmAmount + fmMod));
+    float left, right;
+    panGains (params.pan + panMod, left, right);
+    panLeft.setTargetValue (left);
+    panRight.setTargetValue (right);
 }
 
 void Oscillator::updateUnison() {
@@ -76,10 +85,10 @@ void Oscillator::startNote (juce::Random& rng) {
     pendingSync = false;
 }
 
-void Oscillator::updatePitch (float midiNote, float pitchMultiplier) {
+void Oscillator::updatePitch (float midiNote) {
     const double semitones = (double) midiNote + params.octave * 12 + params.pitchSemitones + params.fineCents / 100.0;
     const double noteHz    = 440.0 * std::pow (2.0, (semitones - 69.0) / 12.0);
-    refDelta = noteHz * pitchMultiplier / sampleRate;
+    refDelta = noteHz / sampleRate;
     for (int v = 0; v < numVoices; ++v)
         phaseDeltas[v] = refDelta * detuneRatios[v];
 }

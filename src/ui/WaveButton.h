@@ -10,7 +10,7 @@ class WaveButton : public juce::Component {
         bool isSelected() const   { return selected; }
         void paint (juce::Graphics& g) override;
         void mouseUp (const juce::MouseEvent&) override { if (onClick) onClick(); }
-        // waveType: 0 sine, 1 saw, 2 triangle, 3 square, 4 noise
+        // waveType: 0 sine, 1 saw, 2 triangle, 3 square, 4 noise, 5 sample & hold steps
         static void drawWavePreview (juce::Graphics& g, juce::Rectangle<float> bounds, int waveType);
     private:
         int  waveIndex;

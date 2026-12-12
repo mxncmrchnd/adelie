@@ -45,8 +45,10 @@ class Oscillator {
         bool isEnabled() const { return params.enabled; }
         // osc 1: also runs a reference phase (base pitch, no unison detune) that drives sync, FM and ring mod
         void setIsModulator (bool shouldBeModulator) { isModulator = shouldBeModulator; }
-        void startNote (juce::Random& rng);                       // phase mode, snap smoothed values
-        void updatePitch (float midiNote, float pitchMultiplier); // midiNote can be fractional (glide)
+        // Offsets added to the knob values by the modulation matrix (already scaled, clamped here)
+        void setModulation (float volumeOffset, float pulseWidthOffset, float fmOffset, float panOffset);
+        void startNote (juce::Random& rng);   // phase mode, snap smoothed values
+        void updatePitch (float midiNote);    // fractional (glide, bend, pitch modulation)
         // Adds one stereo sample to left/right. `mod` is osc 1's signal (unused by osc 1 itself).
         // Returns this oscillator's signal for the others (only meaningful for the modulator).
         ModSignal renderSample (float& left, float& right, juce::Random& rng, const ModSignal& mod);
@@ -56,6 +58,7 @@ class Oscillator {
         static double polyBlep  (double t, double dt);
         static double polyBlamp (double t, double dt);
         void updateUnison();
+        void updateTargets();
 
         static constexpr double maxFmCycles = 1.0; // phase deviation at full FM amount, in cycles
 
@@ -73,6 +76,8 @@ class Oscillator {
         double refPhase = 0.0, refDelta = 0.0;
         bool   pendingSync = false;
         double pendingSyncFraction = 0.0;
-        // smoothed controls
+        // modulation offsets
+        float volumeMod = 0.0f, pulseWidthMod = 0.0f, fmMod = 0.0f, panMod = 0.0f;
+        // smoothed controls (knob value + modulation)
         juce::SmoothedValue<float> volume, pulseWidth, fmAmount, panLeft, panRight;
 };

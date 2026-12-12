@@ -38,10 +38,7 @@ class LabelledChoice : public juce::Component {
         LabelledChoice (juce::AudioProcessorValueTreeState& state, const juce::String& paramID, const juce::String& labelText) {
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (paramID)))
                 box.addItemList (choice->choices, 1); // items must exist before the attachment
-            box.setColour (juce::ComboBox::backgroundColourId, Style::darkBtn());
-            box.setColour (juce::ComboBox::textColourId,       Style::grey());
-            box.setColour (juce::ComboBox::outlineColourId,    Style::border());
-            box.setColour (juce::ComboBox::arrowColourId,      Style::grey());
+            Style::comboBox (box);
             Style::label (label, labelText);
             addAndMakeVisible (box);
             addAndMakeVisible (label);

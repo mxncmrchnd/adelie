@@ -34,6 +34,11 @@ void WaveButton::drawWavePreview (juce::Graphics& g, juce::Rectangle<float> boun
                 y = noiseTab[juce::jlimit (0, 19, (int) (t * 19.0f))];
                 break;
             }
+            case 5: { // Sample & hold: random steps (fixed pattern)
+                static const float stepTab[] = { 0.3f, 0.8f, 0.55f, 0.15f, 0.7f, 0.4f };
+                y = stepTab[juce::jlimit (0, 5, (int) (t * 6.0f))];
+                break;
+            }
             default: // Sine
                 y = 0.5f - 0.4f * std::sin (phase * juce::MathConstants<float>::twoPi);
         }

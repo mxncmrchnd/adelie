@@ -19,6 +19,8 @@ namespace Style
     void label (juce::Label& l, const juce::String& text);
     void rateButton (juce::TextButton& button, const juce::String& text); // momentary, highlighted by code
     void toggleButton (juce::TextButton& button, const juce::String& text); // on/off, attached to a parameter
+    void comboBox (juce::ComboBox& box);
+    void horizontalSlider (juce::Slider& s); // with its value on the right
     void tabs (juce::TabbedComponent& t);
     // rounded dark box used behind displays (envelope curve, filter response...)
     void displayBox (juce::Graphics& g, juce::Rectangle<float> bounds);

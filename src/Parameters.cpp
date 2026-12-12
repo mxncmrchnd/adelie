@@ -5,6 +5,7 @@ namespace
     // Version hint for AU hosts. Parameters added later get the version they appeared in.
     constexpr int firstVersion        = 1;
     constexpr int oscExtrasVersion    = 2; // phase 2: oscillator extras
+    constexpr int modulationVersion   = 3; // phase 3: modulation engine
 
     juce::ParameterID pid (const juce::String& id, int version = firstVersion) { return { id, version }; }
 
@@ -79,23 +80,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
         params.push_back (std::make_unique<juce::AudioParameterBool> (
             pid (osc (i, oscRing), oscExtrasVersion), name + "Ring Mod", false));
     }
-    // LFOs
-    const juce::StringArray lfoWaves { "Sine", "Saw", "Square" };
+    // LFOs (IDs of the former amp and pitch LFOs). Shapes are appended, never reordered.
+    // Depth (0..1) scales the amounts of the LFO's slots; lfoPitch_depth was 0..12 semitones
+    // before state version 4 (converted in migrateState).
+    const juce::StringArray lfoWaves { "Sine", "Saw", "Square", "Triangle", "S&H" };
     const juce::StringArray lfoRates { "1/1", "1/2", "1/4", "1/8", "1/16" };
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        pid (lfoAmpWave),  "LFO Amp Wave",  lfoWaves, 0));
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        pid (lfoAmpDepth), "LFO Amp Depth",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        pid (lfoAmpRate),  "LFO Amp Rate",  lfoRates, 2));
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        pid (lfoPitchWave),  "LFO Pitch Wave",  lfoWaves, 0));
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        pid (lfoPitchDepth), "LFO Pitch Depth",
-        juce::NormalisableRange<float> (0.0f, 12.0f, 0.01f), 0.0f));
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        pid (lfoPitchRate),  "LFO Pitch Rate",  lfoRates, 2));
+    for (int i = 0; i < Params::numLfos; ++i) {
+        const juce::String name = "LFO " + juce::String (i + 1) + " ";
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            pid (lfo (i, lfoWave)), name + "Wave", lfoWaves, 0));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (lfo (i, lfoDepth)), name + "Depth",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f));
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            pid (lfo (i, lfoRate)), name + "Rate", lfoRates, 2));
+    }
     // Filters
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         pid (lpEnabled), "LP Enabled", false));
@@ -124,7 +123,58 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
     // Master volume
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         pid (masterVol), "Master Volume", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.8f));
+
+    // Modulation engine (phase 3)
+    const auto envTime = [] (float max) { return juce::NormalisableRange<float> (0.001f, max, 0.0f, 0.4f); };
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (modEnvAttack, modulationVersion),  "Mod Env Attack",  envTime (2.0f), 0.01f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (modEnvDecay, modulationVersion),   "Mod Env Decay",   envTime (2.0f), 0.3f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (modEnvSustain, modulationVersion), "Mod Env Sustain", juce::NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (modEnvRelease, modulationVersion), "Mod Env Release", envTime (3.0f), 0.3f));
+    for (int i = 0; i < Params::numLfos; ++i) {
+        const juce::String name = "LFO " + juce::String (i + 1) + " ";
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            pid (lfo (i, lfoSync), modulationVersion), name + "Sync", true));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (lfo (i, lfoHz), modulationVersion), name + "Rate Hz",
+            juce::NormalisableRange<float> (0.05f, 20.0f, 0.001f, 0.3f), 2.0f));
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            pid (lfo (i, lfoRetrig), modulationVersion), name + "Retrigger", false));
+    }
+    const auto destinations = ModDest::names();
+    const juce::StringArray sourceNames { "Mod Env", "LFO 1", "LFO 2", "Velocity", "Mod Wheel", "Aftertouch" };
+    for (int s = 0; s < ModSlots::count; ++s) {
+        const auto& info = ModSlots::table[s];
+        const juce::String name = sourceNames[info.source] + " Slot " + juce::String (info.indexInSource + 1) + " ";
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            pid (slotDest (s), modulationVersion), name + "Destination", destinations, ModDest::none));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (slotAmount (s), modulationVersion), name + "Amount",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.001f), 0.0f));
+    }
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (lpKeytrack, modulationVersion), "LP Key Tracking", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (hpKeytrack, modulationVersion), "HP Key Tracking", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    // 100 % = level follows velocity fully, as in earlier versions
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (velocityToAmp, modulationVersion), "Velocity to Amp", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f));
+    params.push_back (std::make_unique<juce::AudioParameterInt> (
+        pid (bendRange, modulationVersion), "Pitch Bend Range", 0, 24, 2));
     return { params.begin(), params.end() };
+}
+
+juce::String ParamIDs::slotDest (int slot) {
+    const auto& info = ModSlots::table[slot];
+    const char* prefixes[] = { "modenv", "lfoAmp", "lfoPitch", "velocity", "modwheel", "aftertouch" }; // by ModSource
+    return juce::String (prefixes[info.source]) + "_slot" + juce::String (info.indexInSource + 1) + "_dest";
+}
+
+juce::String ParamIDs::slotAmount (int slot) {
+    return slotDest (slot).replace ("_dest", "_amount");
 }
 
 ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
@@ -153,14 +203,26 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
             osc[i].ring = lookup (state, ParamIDs::osc (i, oscRing));
         }
     }
-    lfoAmpWave    = lookup (state, ParamIDs::lfoAmpWave);
-    lfoAmpDepth   = lookup (state, ParamIDs::lfoAmpDepth);
-    lfoAmpRate    = lookup (state, ParamIDs::lfoAmpRate);
-    lfoPitchWave  = lookup (state, ParamIDs::lfoPitchWave);
-    lfoPitchDepth = lookup (state, ParamIDs::lfoPitchDepth);
-    lfoPitchRate  = lookup (state, ParamIDs::lfoPitchRate);
-    lowPass  = { lookup (state, lpEnabled), lookup (state, lpCutoff), lookup (state, lpResonance), lookup (state, lpSlope) };
-    highPass = { lookup (state, hpEnabled), lookup (state, hpCutoff), lookup (state, hpResonance), lookup (state, hpSlope) };
+    modEnvAttack  = lookup (state, ParamIDs::modEnvAttack);
+    modEnvDecay   = lookup (state, ParamIDs::modEnvDecay);
+    modEnvSustain = lookup (state, ParamIDs::modEnvSustain);
+    modEnvRelease = lookup (state, ParamIDs::modEnvRelease);
+    for (int i = 0; i < Params::numLfos; ++i) {
+        lfo[i].wave   = lookup (state, ParamIDs::lfo (i, lfoWave));
+        lfo[i].depth  = lookup (state, ParamIDs::lfo (i, lfoDepth));
+        lfo[i].rate   = lookup (state, ParamIDs::lfo (i, lfoRate));
+        lfo[i].sync   = lookup (state, ParamIDs::lfo (i, lfoSync));
+        lfo[i].hz     = lookup (state, ParamIDs::lfo (i, lfoHz));
+        lfo[i].retrig = lookup (state, ParamIDs::lfo (i, lfoRetrig));
+    }
+    for (int s = 0; s < ModSlots::count; ++s)
+        slot[s] = { lookup (state, ParamIDs::slotDest (s)), lookup (state, ParamIDs::slotAmount (s)) };
+    lowPass  = { lookup (state, lpEnabled), lookup (state, lpCutoff), lookup (state, lpResonance), lookup (state, lpSlope),
+                 lookup (state, lpKeytrack) };
+    highPass = { lookup (state, hpEnabled), lookup (state, hpCutoff), lookup (state, hpResonance), lookup (state, hpSlope),
+                 lookup (state, hpKeytrack) };
+    velocityToAmp = lookup (state, ParamIDs::velocityToAmp);
+    bendRange     = lookup (state, ParamIDs::bendRange);
     mono      = lookup (state, ParamIDs::mono);
     glide     = lookup (state, ParamIDs::glide);
     masterVol = lookup (state, ParamIDs::masterVol);

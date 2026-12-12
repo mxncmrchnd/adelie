@@ -15,11 +15,12 @@ void SynthVoice::setCurrentPlaybackSampleRate (double newRate) {
     juce::SynthesiserVoice::setCurrentPlaybackSampleRate (newRate);
     if (newRate <= 0.0) return;
     adsr.setSampleRate (newRate); // without this, juce::ADSR assumes 44.1 kHz
+    modEnv.setSampleRate (newRate);
     for (auto& osc : oscillators)
         osc.prepare (newRate);
     lowPassFilter.prepare  (newRate, juce::dsp::StateVariableTPTFilterType::lowpass);
     highPassFilter.prepare (newRate, juce::dsp::StateVariableTPTFilterType::highpass);
-    lfoAmp.reset (newRate, 0.005); // 5 ms
+    ampMod.reset (newRate, 0.005); // 5 ms
     setGlideTime (glideSeconds);
 }
 
@@ -33,20 +34,34 @@ void SynthVoice::setGlideTime (float seconds) {
         glideCoeff = 0.0f;
 }
 
-void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int) {
+float SynthVoice::bendFromWheel (int wheelValue) {
+    // 14-bit wheel, 8192 = centre
+    return juce::jlimit (-1.0f, 1.0f, (float) (wheelValue - 8192) / 8191.0f);
+}
+
+void SynthVoice::pitchWheelMoved (int newPitchWheelValue) {
+    bend = bendFromWheel (newPitchWheelValue);
+}
+
+void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int pitchWheelPosition) {
     const bool isLegato = isMonoMode && isVoiceActive() && adsr.isActive(); // mono, already playing
     targetNotePitch = (float) midiNoteNumber;
+    bend = bendFromWheel (pitchWheelPosition);
     if (!isLegato) {
         currentNotePitch = (float) midiNoteNumber; // no glide on the first note
-        level = velocity * 0.15f;
+        noteVelocity = velocity;
         adsr.reset();
-        for (auto& osc : oscillators)
-            osc.startNote (noiseRandom);
-        lowPassFilter.snapToTarget();
-        highPassFilter.snapToTarget();
-        lfoAmp.setCurrentAndTargetValue (lfoAmp.getTargetValue());
+        modEnv.reset();
+        modEnvValue = 0.0f;
+        for (auto& phase : retrigPhase)
+            phase = 0.0;
+        retrigSeed = noiseRandom.nextInt (1 << 20);
+        // modulation is computed at the first sample, then oscillators, filters and amp snap to it
+        samplesToTick = 0;
+        noteStartPending = true;
     }
     adsr.noteOn();
+    modEnv.noteOn();
     if (isMonoMode)
         heldNotes.erase (std::remove (heldNotes.begin(), heldNotes.end(), midiNoteNumber), heldNotes.end());
     heldNotes.push_back (midiNoteNumber);
@@ -60,19 +75,26 @@ void SynthVoice::stopNote (float, bool allowTailOff) {
             return;
         }
         adsr.noteOff();
+        modEnv.noteOff();
         return;
     }
     heldNotes.clear();
-    if (allowTailOff)
+    if (allowTailOff) {
         adsr.noteOff();
-    else {
+        modEnv.noteOff();
+    } else {
         adsr.reset();
+        modEnv.reset();
         clearCurrentNote();
     }
 }
 
 void SynthVoice::setADSRParameters (const juce::ADSR::Parameters& params) {
     adsr.setParameters (params);
+}
+
+void SynthVoice::setModEnvParameters (const juce::ADSR::Parameters& params) {
+    modEnv.setParameters (params);
 }
 
 void SynthVoice::setOscParams (int oscIndex, const OscParams& params) {
@@ -84,15 +106,63 @@ void SynthVoice::setFilterParams (const FilterParams& lowPass, const FilterParam
     highPassFilter.setParams (highPass);
 }
 
-void SynthVoice::setLFOModulation (float ampMod, float pitchMult) {
-    lfoAmp.setTargetValue (ampMod);
-    lfoPitchMult = pitchMult;
+void SynthVoice::updateOscillatorPitch() {
+    for (int o = 0; o < numOscillators; ++o)
+        if (oscillators[o].isEnabled())
+            oscillators[o].updatePitch (currentNotePitch + oscPitchOffset[o]);
 }
 
-void SynthVoice::updateOscillatorPitch() {
-    for (auto& osc : oscillators)
-        if (osc.isEnabled())
-            osc.updatePitch (currentNotePitch, lfoPitchMult);
+// One control tick: reads the sources, runs the matrix and applies the result.
+// bufferIndex: position in the processor's block (for the shared LFO phase and the MIDI ramps).
+void SynthVoice::updateModulation (int bufferIndex) {
+    const auto& mod = modulation;
+    const float blockPos = juce::jlimit (0.0f, 1.0f, (float) bufferIndex / (float) juce::jmax (1, mod.blockSize));
+
+    float sources[ModSource::count] = {};
+    sources[ModSource::modEnv] = modEnvValue;
+    for (int i = 0; i < 2; ++i) {
+        const auto& lfo = mod.lfo[i];
+        const double phase = lfo.retrigger ? retrigPhase[i]
+                                           : lfo.blockStartPhase + lfo.cyclesPerSample * bufferIndex;
+        const int seed = lfo.retrigger ? retrigSeed * 2 + i : i;
+        sources[ModSource::lfo1 + i] = Lfo::value (lfo.shape, phase, seed);
+    }
+    sources[ModSource::velocity]   = noteVelocity;
+    sources[ModSource::modWheel]   = mod.modWheelStart   + (mod.modWheelEnd   - mod.modWheelStart)   * blockPos;
+    sources[ModSource::aftertouch] = mod.aftertouchStart + (mod.aftertouchEnd - mod.aftertouchStart) * blockPos;
+
+    ModValues values;
+    ModMatrix::compute (mod.routing, sources, values);
+    const float* dest = values.dest;
+
+    // Pitch: global modulation and bend, plus each oscillator's own
+    const float commonPitch = ModDest::pitchSemitones * dest[ModDest::pitch] + bend * mod.bendRange;
+    for (int o = 0; o < numOscillators; ++o) {
+        oscPitchOffset[o] = commonPitch + ModDest::pitchSemitones * dest[ModDest::osc1Pitch + o];
+        oscillators[o].setModulation (dest[ModDest::osc1Volume + o],
+                                      dest[ModDest::osc1PulseWidth + o] * ModDest::pulseWidthRange,
+                                      o > 0 ? dest[ModDest::fm] : 0.0f,
+                                      dest[ModDest::pan]);
+    }
+    updateOscillatorPitch();
+
+    // Filters: cutoff modulation in octaves, plus key tracking around middle C
+    const float keyOctaves = (currentNotePitch - 60.0f) / 12.0f;
+    const float hpMultiplier = std::exp2 (ModDest::cutoffOctaves * dest[ModDest::hpCutoff] + mod.hpKeytrack * keyOctaves);
+    const float lpMultiplier = std::exp2 (ModDest::cutoffOctaves * dest[ModDest::lpCutoff] + mod.lpKeytrack * keyOctaves);
+    highPassFilter.advance (controlInterval, hpMultiplier, 0.0f);
+    lowPassFilter.advance  (controlInterval, lpMultiplier, dest[ModDest::lpResonance]);
+
+    ampMod.setTargetValue (values.ampMultiplier);
+
+    if (noteStartPending) {
+        noteStartPending = false;
+        for (auto& osc : oscillators)
+            osc.startNote (noiseRandom);
+        lowPassFilter.snapToTarget();
+        highPassFilter.snapToTarget();
+        ampMod.setCurrentAndTargetValue (values.ampMultiplier);
+    }
 }
 
 void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples) {
@@ -100,12 +170,14 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int st
         clearCurrentNote();
         return;
     }
-    const bool isStereo = outputBuffer.getNumChannels() >= 2;
-    const bool gliding  = isMonoMode && glideActive;
-    if (!gliding) {
+    const bool  isStereo    = outputBuffer.getNumChannels() >= 2;
+    const bool  gliding     = isMonoMode && glideActive;
+    const int   blockOffset = startSample;
+    const float va          = modulation.velocityToAmp;
+    const float level       = 0.15f * (1.0f - va + va * noteVelocity);
+    if (!gliding)
         currentNotePitch = targetNotePitch;
-        updateOscillatorPitch();
-    }
+
     for (int s = 0; s < numSamples; ++s) {
         if (gliding) {
             currentNotePitch = targetNotePitch + glideCoeff * (currentNotePitch - targetNotePitch);
@@ -113,10 +185,15 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int st
                 currentNotePitch = targetNotePitch;
             updateOscillatorPitch();
         }
-        if (s % filterUpdateInterval == 0) {
-            highPassFilter.advance (filterUpdateInterval);
-            lowPassFilter.advance  (filterUpdateInterval);
+        if (samplesToTick <= 0) {
+            updateModulation (blockOffset + s);
+            samplesToTick = controlInterval;
         }
+        --samplesToTick;
+        modEnvValue = modEnv.getNextSample();
+        for (int i = 0; i < 2; ++i)
+            retrigPhase[i] += modulation.lfo[i].cyclesPerSample;
+
         float left = 0.0f, right = 0.0f;
         // osc 1 first: its signal modulates osc 2 and 3 (no modulation at all while osc 1 is off)
         ModSignal osc1Signal;
@@ -134,7 +211,7 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int st
             left  = lowPassFilter.processSample (0, left);
             right = lowPassFilter.processSample (1, right);
         }
-        const float gain = level * adsr.getNextSample() * lfoAmp.getNextValue();
+        const float gain = level * adsr.getNextSample() * ampMod.getNextValue();
         if (isStereo) {
             outputBuffer.addSample (0, startSample, left  * gain);
             outputBuffer.addSample (1, startSample, right * gain);

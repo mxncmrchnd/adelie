@@ -4,6 +4,7 @@
 #include "ui/OscillatorTab.h"
 #include "ui/EnvelopeTab.h"
 #include "ui/LfoTab.h"
+#include "ui/MidiTab.h"
 #include "ui/FilterTab.h"
 #include "ui/PlaceholderPanel.h"
 
@@ -32,8 +33,9 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         // Tab contents (declared before the tabbed components that show them)
         OscillatorTab osc1Tab, osc2Tab, osc3Tab;
         FilterTab     hpTab, lpTab;
-        EnvelopeTab   ampEnvTab;
-        LfoTab        lfoAmpTab, lfoPitchTab;
+        EnvelopeTab   ampEnvTab, modEnvTab;
+        LfoTab        lfo1Tab, lfo2Tab;
+        MidiTab       midiTab;
         // Panels
         juce::TabbedComponent oscillatorPanel { juce::TabbedButtonBar::TabsAtTop };
         juce::TabbedComponent filterPanel     { juce::TabbedButtonBar::TabsAtTop };

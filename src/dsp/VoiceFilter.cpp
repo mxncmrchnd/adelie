@@ -23,7 +23,8 @@ void VoiceFilter::prepare (double newSampleRate, juce::dsp::StateVariableTPTFilt
     cutoff.reset (newSampleRate, 0.02); // 20 ms cutoff smoothing
     prepared = true;
     cutoff.setCurrentAndTargetValue (clampCutoff (params.cutoff));
-    applyCutoff (cutoff.getCurrentValue());
+    appliedCutoff = appliedResonance = -1.0f;
+    applyCutoff();
     updateResonance();
     for (auto& stage : stages)
         stage.reset();
@@ -38,8 +39,10 @@ void VoiceFilter::setParams (const FilterParams& newParams) {
     params = newParams;
     if (!prepared) return;
     cutoff.setTargetValue (clampCutoff (params.cutoff));
-    if (params.slope != old.slope || params.resonance != old.resonance)
+    if (params.slope != old.slope || params.resonance != old.resonance) {
+        appliedResonance = -1.0f;
         updateResonance();
+    }
     if (params.enabled && !old.enabled)
         snapToTarget();          // just switched on: start from a clean state
     else if (params.slope != old.slope)
@@ -49,24 +52,36 @@ void VoiceFilter::setParams (const FilterParams& newParams) {
 void VoiceFilter::snapToTarget() {
     if (!prepared) return;
     cutoff.setCurrentAndTargetValue (cutoff.getTargetValue());
-    applyCutoff (cutoff.getCurrentValue());
+    applyCutoff();
+    updateResonance();
     for (auto& stage : stages)
         stage.reset();
 }
 
-void VoiceFilter::advance (int numSamples) {
+void VoiceFilter::advance (int numSamples, float cutoffMultiplier, float resonanceOffset) {
+    modMultiplier = cutoffMultiplier;
+    resonanceMod  = resonanceOffset;
     if (cutoff.isSmoothing())
-        applyCutoff (cutoff.skip (numSamples));
+        cutoff.skip (numSamples);
+    applyCutoff();
+    updateResonance();
 }
 
-void VoiceFilter::applyCutoff (float hz) {
+// Sends the smoothed knob cutoff times the modulation to the stages, if it changed
+void VoiceFilter::applyCutoff() {
+    const float hz = clampCutoff (cutoff.getCurrentValue() * modMultiplier);
+    if (hz == appliedCutoff) return;
+    appliedCutoff = hz;
     for (auto& stage : stages)
         stage.setCutoffFrequency (hz);
 }
 
 void VoiceFilter::updateResonance() {
+    const float res = juce::jlimit (0.0f, 1.0f, params.resonance + resonanceMod);
+    if (res == appliedResonance) return;
+    appliedResonance = res;
     float q0, q1;
-    getStageQs (params.slope, params.resonance, q0, q1);
+    getStageQs (params.slope, res, q0, q1);
     stages[0].setResonance (q0);
     stages[1].setResonance (q1);
 }
