@@ -49,5 +49,6 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> glideAttachment, masterVolAttachment;
         juce::Image logoImage;
         juce::Rectangle<int> logoBounds;
+        juce::TooltipWindow tooltipWindow { this, 600 }; // shows the controls' tooltips
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessorEditor)
 };

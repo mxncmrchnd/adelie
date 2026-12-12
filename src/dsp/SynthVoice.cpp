@@ -3,6 +3,7 @@
 
 SynthVoice::SynthVoice() {
     heldNotes.reserve (128); // no allocation on the audio thread while notes are held
+    oscillators[0].setIsModulator (true); // osc 1 drives sync, FM and ring mod of osc 2 and 3
 }
 
 bool SynthVoice::canPlaySound (juce::SynthesiserSound* sound) {
@@ -40,7 +41,7 @@ void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::Synthesise
         level = velocity * 0.15f;
         adsr.reset();
         for (auto& osc : oscillators)
-            osc.startNote();
+            osc.startNote (noiseRandom);
         lowPassFilter.snapToTarget();
         highPassFilter.snapToTarget();
         lfoAmp.setCurrentAndTargetValue (lfoAmp.getTargetValue());
@@ -117,9 +118,13 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int st
             lowPassFilter.advance  (filterUpdateInterval);
         }
         float left = 0.0f, right = 0.0f;
-        for (auto& osc : oscillators)
-            if (osc.isEnabled())
-                osc.renderSample (left, right, noiseRandom);
+        // osc 1 first: its signal modulates osc 2 and 3 (no modulation at all while osc 1 is off)
+        ModSignal osc1Signal;
+        if (oscillators[0].isEnabled())
+            osc1Signal = oscillators[0].renderSample (left, right, noiseRandom, osc1Signal);
+        for (int o = 1; o < numOscillators; ++o)
+            if (oscillators[o].isEnabled())
+                oscillators[o].renderSample (left, right, noiseRandom, osc1Signal);
         // filters before the amp envelope, like a VCF -> VCA chain
         if (highPassFilter.isEnabled()) {
             left  = highPassFilter.processSample (0, left);

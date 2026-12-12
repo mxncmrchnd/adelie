@@ -3,9 +3,10 @@
 namespace
 {
     // Version hint for AU hosts. Parameters added later get the version they appeared in.
-    constexpr int firstVersion = 1;
+    constexpr int firstVersion        = 1;
+    constexpr int oscExtrasVersion    = 2; // phase 2: oscillator extras
 
-    juce::ParameterID pid (const juce::String& id) { return { id, firstVersion }; }
+    juce::ParameterID pid (const juce::String& id, int version = firstVersion) { return { id, version }; }
 
     std::atomic<float>* lookup (juce::AudioProcessorValueTreeState& state, const juce::String& id)
     {
@@ -29,7 +30,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         pid (release), "Release", juce::NormalisableRange<float> (0.005f, 3.0f, 0.0f, 0.4f), 0.3f));
     // Oscillators
-    const juce::StringArray waveTypes { "Sine", "Saw", "Triangle", "Square", "Noise" };
+    // Index 3 was "Square": it is now a pulse whose width defaults to 50 % (a square)
+    const juce::StringArray waveTypes { "Sine", "Saw", "Triangle", "Pulse", "Noise" };
     for (int i = 0; i < numOscillators; ++i) {
         const juce::String name = "OSC " + juce::String (i + 1) + " ";
         params.push_back (std::make_unique<juce::AudioParameterBool> (
@@ -49,6 +51,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             pid (osc (i, oscSpread)), name + "Spread",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    }
+    // Oscillator extras (phase 2). Defaults reproduce the sound of earlier versions.
+    const juce::StringArray phaseModes { "Free", "Random", "Reset" };
+    for (int i = 0; i < numOscillators; ++i) {
+        const juce::String name = "OSC " + juce::String (i + 1) + " ";
+        params.push_back (std::make_unique<juce::AudioParameterInt> (
+            pid (osc (i, oscOctave), oscExtrasVersion), name + "Octave", -3, 3, 0));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (osc (i, oscFine), oscExtrasVersion), name + "Fine",
+            juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (osc (i, oscPulseWidth), oscExtrasVersion), name + "Pulse Width",
+            juce::NormalisableRange<float> (0.05f, 0.95f, 0.001f), 0.5f));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (osc (i, oscPan), oscExtrasVersion), name + "Pan",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.001f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            pid (osc (i, oscPhase), oscExtrasVersion), name + "Phase", phaseModes, 0));
+        if (i == 0)
+            continue; // osc 1 is the modulator of osc 2 and 3
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            pid (osc (i, oscSync), oscExtrasVersion), name + "Sync", false));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            pid (osc (i, oscFm), oscExtrasVersion), name + "FM",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f, 0.5f), 0.0f));
+        params.push_back (std::make_unique<juce::AudioParameterBool> (
+            pid (osc (i, oscRing), oscExtrasVersion), name + "Ring Mod", false));
     }
     // LFOs
     const juce::StringArray lfoWaves { "Sine", "Saw", "Square" };
@@ -113,6 +142,16 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
         osc[i].detune  = lookup (state, ParamIDs::osc (i, oscDetune));
         osc[i].voices  = lookup (state, ParamIDs::osc (i, oscVoices));
         osc[i].spread  = lookup (state, ParamIDs::osc (i, oscSpread));
+        osc[i].octave     = lookup (state, ParamIDs::osc (i, oscOctave));
+        osc[i].fine       = lookup (state, ParamIDs::osc (i, oscFine));
+        osc[i].pulseWidth = lookup (state, ParamIDs::osc (i, oscPulseWidth));
+        osc[i].pan        = lookup (state, ParamIDs::osc (i, oscPan));
+        osc[i].phase      = lookup (state, ParamIDs::osc (i, oscPhase));
+        if (i > 0) {
+            osc[i].sync = lookup (state, ParamIDs::osc (i, oscSync));
+            osc[i].fm   = lookup (state, ParamIDs::osc (i, oscFm));
+            osc[i].ring = lookup (state, ParamIDs::osc (i, oscRing));
+        }
     }
     lfoAmpWave    = lookup (state, ParamIDs::lfoAmpWave);
     lfoAmpDepth   = lookup (state, ParamIDs::lfoAmpDepth);

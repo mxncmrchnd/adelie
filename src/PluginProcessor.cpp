@@ -82,6 +82,16 @@ void AdelieAudioProcessor::updateVoices (int numSamples) {
         oscParams[i].detuneCents     = p.detune->load();
         oscParams[i].numUnisonVoices = (int) p.voices->load();
         oscParams[i].spread          = p.spread->load();
+        oscParams[i].octave          = (int) p.octave->load();
+        oscParams[i].fineCents       = p.fine->load();
+        oscParams[i].pulseWidth      = p.pulseWidth->load();
+        oscParams[i].pan             = p.pan->load();
+        oscParams[i].phaseMode       = (int) p.phase->load();
+        if (p.sync != nullptr) { // osc 2 and 3
+            oscParams[i].sync     = p.sync->load() > 0.5f;
+            oscParams[i].fmAmount = p.fm->load();
+            oscParams[i].ringMod  = p.ring->load() > 0.5f;
+        }
     }
     // LFOs: synced to the host position while it plays, else free-running at 120 BPM
     const int    ampWave    = (int) params.lfoAmpWave->load();

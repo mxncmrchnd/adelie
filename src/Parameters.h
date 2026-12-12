@@ -18,6 +18,15 @@ namespace ParamIDs
     inline constexpr const char* oscDetune  = "detune";
     inline constexpr const char* oscVoices  = "voices";
     inline constexpr const char* oscSpread  = "spread";
+    inline constexpr const char* oscOctave     = "octave";
+    inline constexpr const char* oscFine       = "fine";
+    inline constexpr const char* oscPulseWidth = "pw";
+    inline constexpr const char* oscPan        = "pan";
+    inline constexpr const char* oscPhase      = "phase";
+    // osc 2 and 3 only: modulation by osc 1
+    inline constexpr const char* oscSync = "sync";
+    inline constexpr const char* oscFm   = "fm";
+    inline constexpr const char* oscRing = "ring";
     inline juce::String osc (int index, const char* suffix) // index 0..2
     {
         return "osc" + juce::String (index + 1) + "_" + suffix;
@@ -50,8 +59,9 @@ namespace Params
 
     // Version of the saved state layout. Bump it when a saved value needs converting,
     // and add the conversion to AdelieAudioProcessor::migrateState.
-    // 1 = Adelie 1.0.0 (no version attribute), 2 = per-voice filter with resonance/slope.
-    constexpr int currentStateVersion = 2;
+    // 1 = Adelie 1.0.0 (no version attribute), 2 = per-voice filter with resonance/slope,
+    // 3 = oscillator extras (octave, fine, pulse width, pan, phase, sync/FM/ring).
+    constexpr int currentStateVersion = 3;
     inline constexpr const char* stateVersionProperty = "stateVersion";
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -64,7 +74,9 @@ struct ParameterRefs
     explicit ParameterRefs (juce::AudioProcessorValueTreeState& state);
 
     using Value = std::atomic<float>*;
-    struct Osc    { Value enabled, wave, volume, pitch, detune, voices, spread; };
+    struct Osc    { Value enabled, wave, volume, pitch, detune, voices, spread,
+                    octave, fine, pulseWidth, pan, phase,
+                    sync = nullptr, fm = nullptr, ring = nullptr; }; // sync/fm/ring: osc 2 and 3 only
     struct Filter { Value enabled, cutoff, resonance, slope; };
 
     Value attack, decay, sustain, release;
