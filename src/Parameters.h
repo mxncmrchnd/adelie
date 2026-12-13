@@ -112,6 +112,13 @@ namespace ParamIDs
     inline constexpr const char* compAttack     = "comp_attack";
     inline constexpr const char* compRelease    = "comp_release";
     inline constexpr const char* compMakeup     = "comp_makeup";
+    // Arpeggiator
+    inline constexpr const char* arpOn      = "arp_on";
+    inline constexpr const char* arpMode    = "arp_mode";    // choices: ArpMode (Arpeggiator.h)
+    inline constexpr const char* arpOctaves = "arp_octaves";
+    inline constexpr const char* arpRate    = "arp_rate";    // choices: Arpeggiator::rateInBeats
+    inline constexpr const char* arpGate    = "arp_gate";    // fraction of a step, 100 % = tied
+    inline constexpr const char* arpLatch   = "arp_latch";
 }
 
 namespace Params
@@ -162,4 +169,5 @@ struct ParameterRefs
         Value eqOn, eqLow, eqMid, eqMidFreq, eqHigh;
         Value compOn, compThreshold, compRatio, compAttack, compRelease, compMakeup;
     } fx;
+    struct Arp { Value on, mode, octaves, rate, gate, latch; } arp;
 };

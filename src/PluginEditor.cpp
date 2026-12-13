@@ -20,6 +20,7 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
       hpTab (false, p.apvts),
       lpTab (true,  p.apvts),
       voiceTab (p.apvts),
+      arpTab (p.apvts),
       ampEnvTab (p.apvts, EnvelopeIDs { ParamIDs::attack, ParamIDs::decay, ParamIDs::sustain, ParamIDs::release }),
       modEnvTab (p.apvts, EnvelopeIDs { ParamIDs::modEnvAttack, ParamIDs::modEnvDecay,
                                         ParamIDs::modEnvSustain, ParamIDs::modEnvRelease }, ModSource::modEnv),
@@ -39,6 +40,7 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     filterPanel.addTab ("HIGH-PASS", tabColour, &hpTab, false);
     filterPanel.addTab ("LOW-PASS",  tabColour, &lpTab, false);
     filterPanel.addTab ("VOICE",     tabColour, &voiceTab, false);
+    filterPanel.addTab ("ARP",       tabColour, &arpTab,   false);
     modulatorPanel.addTab ("AMP ENV", tabColour, &ampEnvTab, false);
     modulatorPanel.addTab ("MOD ENV", tabColour, &modEnvTab, false);
     modulatorPanel.addTab ("LFO 1",   tabColour, &lfo1Tab,   false);

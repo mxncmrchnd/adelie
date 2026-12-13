@@ -28,4 +28,9 @@
   <PARAM id="reverb_on" value="1"/>
   <PARAM id="reverb_size" value="0.4"/>
   <PARAM id="reverb_mix" value="0.12"/>
+  <PARAM id="arp_on" value="1"/>
+  <PARAM id="arp_mode" value="0"/>
+  <PARAM id="arp_octaves" value="2"/>
+  <PARAM id="arp_rate" value="4"/>
+  <PARAM id="arp_gate" value="0.5"/>
 </AdeliePreset>

@@ -46,6 +46,7 @@ bool AdelieAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) {
     synthesiser.setCurrentPlaybackSampleRate (sampleRate); // also prepares each voice
     effects.prepare (sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    arpeggiator.prepare (sampleRate);
     for (auto& phase : lfoPhase)
         phase = 0.0;
     masterGain.reset (sampleRate, 0.02); // 20 ms
@@ -58,6 +59,8 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
+    readHostTiming();
+    arpeggiator.process (midiMessages, numSamples, readArpSettings()); // replaces the notes when on
     // the voices ramp the mod wheel and aftertouch from their previous value to the new one
     const float modWheelStart   = modWheel;
     const float aftertouchStart = aftertouch;
@@ -90,8 +93,38 @@ FxParams AdelieAudioProcessor::readFxParams() const {
     p.compOn = on (f.compOn);   p.compThresholdDb = f.compThreshold->load();   p.compRatio = f.compRatio->load();
     p.compAttackMs = f.compAttack->load();   p.compReleaseMs = f.compRelease->load();
     p.compMakeupDb = f.compMakeup->load();
-    p.bpm = lastBpm; // updated by updateVoices() earlier in the block
+    p.bpm = lastBpm; // updated by readHostTiming() earlier in the block
     return p;
+}
+
+ArpSettings AdelieAudioProcessor::readArpSettings() const {
+    const auto& a = params.arp;
+    ArpSettings s;
+    s.enabled = a.on->load() > 0.5f;
+    s.mode    = (int) a.mode->load();
+    s.octaves = (int) a.octaves->load();
+    s.rate    = (int) a.rate->load();
+    s.gate    = a.gate->load();
+    s.latch   = a.latch->load() > 0.5f;
+    s.bpm     = lastBpm;
+    s.ppq     = hostPpq;
+    return s;
+}
+
+// Tempo (last known, else 120 BPM) and, while the transport plays, the position in beats
+void AdelieAudioProcessor::readHostTiming() {
+    hostPpq.reset();
+    if (auto* playHead = getPlayHead()) {
+        const auto position = playHead->getPosition();
+        if (position.hasValue()) {
+            const auto bpm = position->getBpm();
+            if (bpm.hasValue() && *bpm > 0.0)
+                lastBpm = *bpm;
+            const auto ppq = position->getPpqPosition();
+            if (position->getIsPlaying() && ppq.hasValue())
+                hostPpq = *ppq;
+        }
+    }
 }
 
 // Keeps the last mod wheel (CC 1) and channel pressure values of the block
@@ -154,18 +187,7 @@ void AdelieAudioProcessor::updateVoices (int numSamples, float modWheelStart, fl
 
     // LFOs. Synced: host tempo (last known, else 120 BPM), locked to the host position while it plays.
     // Free: rate in Hz. Retriggered LFOs keep their own phase in each voice.
-    std::optional<double> ppq;
-    if (auto* playHead = getPlayHead()) {
-        const auto position = playHead->getPosition();
-        if (position.hasValue()) {
-            const auto bpm = position->getBpm();
-            if (bpm.hasValue() && *bpm > 0.0)
-                lastBpm = *bpm;
-            const auto hostPpq = position->getPpqPosition();
-            if (position->getIsPlaying() && hostPpq.hasValue())
-                ppq = *hostPpq;
-        }
-    }
+    const auto& ppq = hostPpq; // read by readHostTiming() at the start of the block
     const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
     float lfoDepth[Params::numLfos] = {};
     for (int i = 0; i < Params::numLfos; ++i) {

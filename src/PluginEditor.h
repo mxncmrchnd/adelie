@@ -7,6 +7,7 @@
 #include "ui/MidiTab.h"
 #include "ui/FilterTab.h"
 #include "ui/VoiceTab.h"
+#include "ui/ArpTab.h"
 #include "ui/EffectsPanel.h"
 #include "ui/ScopePanel.h"
 #include "ui/PresetPanel.h"
@@ -30,6 +31,7 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor {
         OscillatorTab osc1Tab, osc2Tab, osc3Tab;
         FilterTab     hpTab, lpTab;
         VoiceTab      voiceTab;
+        ArpTab        arpTab;
         EnvelopeTab   ampEnvTab, modEnvTab;
         LfoTab        lfo1Tab, lfo2Tab;
         MidiTab       midiTab;

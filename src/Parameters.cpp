@@ -8,6 +8,7 @@ namespace
     constexpr int modulationVersion   = 3; // phase 3: modulation engine
     constexpr int voicingVersion      = 4; // phase 4: voice management
     constexpr int effectsVersion      = 5; // phase 5: effects
+    constexpr int arpVersion          = 6; // phase 7: arpeggiator
 
     juce::NormalisableRange<float> logRange (float min, float max) // even steps per octave on the knob
     {
@@ -234,6 +235,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
     addFloat (compAttack,    "Compressor Attack",    logRange (0.1f, 100.0f), 10.0f);
     addFloat (compRelease,   "Compressor Release",   logRange (10.0f, 1000.0f), 150.0f);
     addFloat (compMakeup,    "Compressor Makeup",    juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 0.0f);
+
+    // Arpeggiator (phase 7). Off by default. Choice lists: append only.
+    params.push_back (std::make_unique<juce::AudioParameterBool> (pid (arpOn, arpVersion), "Arp On", false));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (arpMode, arpVersion), "Arp Mode",
+        juce::StringArray { "Up", "Down", "Up/Down", "Random", "As Played" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterInt> (pid (arpOctaves, arpVersion), "Arp Octaves", 1, 4, 1));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (arpRate, arpVersion), "Arp Rate",
+        juce::StringArray { "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, 4));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (arpGate, arpVersion), "Arp Gate", juce::NormalisableRange<float> (0.05f, 1.0f, 0.01f), 0.5f));
+    params.push_back (std::make_unique<juce::AudioParameterBool> (pid (arpLatch, arpVersion), "Arp Latch", false));
     return { params.begin(), params.end() };
 }
 
@@ -310,4 +324,5 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
            get (reverbOn), get (reverbSize), get (reverbDamping), get (reverbWidth), get (reverbMix),
            get (eqOn), get (eqLow), get (eqMid), get (eqMidFreq), get (eqHigh),
            get (compOn), get (compThreshold), get (compRatio), get (compAttack), get (compRelease), get (compMakeup) };
+    arp = { get (arpOn), get (arpMode), get (arpOctaves), get (arpRate), get (arpGate), get (arpLatch) };
 }

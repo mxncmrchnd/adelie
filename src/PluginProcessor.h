@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Parameters.h"
 #include "dsp/AdelieSynth.h"
+#include "dsp/Arpeggiator.h"
 #include "dsp/FxChain.h"
 #include "dsp/ScopeBuffer.h"
 #include "presets/PresetManager.h"
@@ -40,17 +41,21 @@ class AdelieAudioProcessor final : public juce::AudioProcessor {
         ScopeBuffer   scope;                       // output samples for the oscilloscope
 
     private:
+        void readHostTiming();
         void updateVoices (int numSamples, float modWheelStart, float aftertouchStart);
         void scanMidiControllers (const juce::MidiBuffer& midi);
         FxParams readFxParams() const;
+        ArpSettings readArpSettings() const;
         void migrateState (juce::ValueTree& state, int fromVersion);
 
         static constexpr int numVoices = 16;
         ParameterRefs params;
+        Arpeggiator arpeggiator;
         AdelieSynth synthesiser;
         FxChain     effects;
         double lfoPhase[Params::numLfos] = {}; // shared LFO positions in cycles, not wrapped (S&H counts cycles)
         double lastBpm    = 120.0;              // kept when the host stops reporting a tempo
+        std::optional<double> hostPpq;          // host position in beats, only while the transport plays
         float  modWheel   = 0.0f;               // CC 1, 0..1
         float  aftertouch = 0.0f;               // channel pressure, 0..1
         juce::SmoothedValue<float> masterGain;

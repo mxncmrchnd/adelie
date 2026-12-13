@@ -70,12 +70,14 @@ target_sources(Adelie
         src/PluginProcessor.cpp
         src/Parameters.cpp
         src/dsp/AdelieSynth.cpp
+        src/dsp/Arpeggiator.cpp
         src/dsp/FxChain.cpp
         src/dsp/ModMatrix.cpp
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
         src/dsp/VoiceFilter.cpp
         src/presets/PresetManager.cpp
+        src/ui/ArpTab.cpp
         src/ui/EffectsPanel.cpp
         src/ui/EnvelopeTab.cpp
         src/ui/FilterTab.cpp
