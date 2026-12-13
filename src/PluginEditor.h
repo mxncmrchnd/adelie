@@ -8,7 +8,8 @@
 #include "ui/FilterTab.h"
 #include "ui/VoiceTab.h"
 #include "ui/EffectsPanel.h"
-#include "ui/PlaceholderPanel.h"
+#include "ui/ScopePanel.h"
+#include "ui/PresetPanel.h"
 
 // On-screen keyboard without note names
 class NoTextKeyboard : public juce::MidiKeyboardComponent {
@@ -36,9 +37,9 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor {
         juce::TabbedComponent oscillatorPanel { juce::TabbedButtonBar::TabsAtTop };
         juce::TabbedComponent filterPanel     { juce::TabbedButtonBar::TabsAtTop };
         juce::TabbedComponent modulatorPanel  { juce::TabbedButtonBar::TabsAtTop };
-        EffectsPanel     effectsPanel;
-        PlaceholderPanel scopePanel   { "SCOPE",   "Waveform screen: phase 6" };
-        PlaceholderPanel presetPanel  { "PRESETS", "Presets: phase 6" };
+        EffectsPanel effectsPanel;
+        ScopePanel   scopePanel;
+        PresetPanel  presetPanel;
         // Bottom strip
         NoTextKeyboard keyboardComponent;
         juce::Label  masterVolLabel;

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AdeliePreset name="Pluck - Glass" stateVersion="4">
+  <PARAM id="osc1_wave" value="0"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="2"/>
+  <PARAM id="osc2_octave" value="2"/>
+  <PARAM id="osc2_volume" value="0.25"/>
+  <PARAM id="osc3_enabled" value="1"/>
+  <PARAM id="osc3_wave" value="4"/>
+  <PARAM id="osc3_volume" value="0.06"/>
+  <PARAM id="attack" value="0.001"/>
+  <PARAM id="decay" value="0.35"/>
+  <PARAM id="sustain" value="0"/>
+  <PARAM id="release" value="0.35"/>
+  <PARAM id="hp_enabled" value="1"/>
+  <PARAM id="hp_cutoff" value="250"/>
+  <PARAM id="delay_on" value="1"/>
+  <PARAM id="delay_sync" value="1"/>
+  <PARAM id="delay_rate" value="5"/>
+  <PARAM id="delay_pingpong" value="1"/>
+  <PARAM id="delay_feedback" value="0.4"/>
+  <PARAM id="delay_mix" value="0.3"/>
+  <PARAM id="reverb_on" value="1"/>
+  <PARAM id="reverb_size" value="0.7"/>
+  <PARAM id="reverb_mix" value="0.25"/>
+</AdeliePreset>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AdeliePreset name="Supersaw" stateVersion="4">
+  <PARAM id="osc1_wave" value="1"/>
+  <PARAM id="osc1_voices" value="8"/>
+  <PARAM id="osc1_detune" value="30"/>
+  <PARAM id="osc1_spread" value="1"/>
+  <PARAM id="osc1_phase" value="1"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="1"/>
+  <PARAM id="osc2_voices" value="8"/>
+  <PARAM id="osc2_detune" value="18"/>
+  <PARAM id="osc2_spread" value="0.8"/>
+  <PARAM id="osc2_octave" value="1"/>
+  <PARAM id="osc2_volume" value="0.4"/>
+  <PARAM id="osc2_phase" value="1"/>
+  <PARAM id="attack" value="0.01"/>
+  <PARAM id="decay" value="0.5"/>
+  <PARAM id="sustain" value="0.85"/>
+  <PARAM id="release" value="0.45"/>
+  <PARAM id="hp_enabled" value="1"/>
+  <PARAM id="hp_cutoff" value="150"/>
+  <PARAM id="lp_enabled" value="1"/>
+  <PARAM id="lp_cutoff" value="9000"/>
+  <PARAM id="reverb_on" value="1"/>
+  <PARAM id="reverb_size" value="0.6"/>
+  <PARAM id="reverb_mix" value="0.18"/>
+</AdeliePreset>

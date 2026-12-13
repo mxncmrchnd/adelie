@@ -27,6 +27,8 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
       lfo2Tab (1, p.apvts),
       midiTab (p.apvts),
       effectsPanel (p.apvts),
+      scopePanel (p.scope),
+      presetPanel (p.presetManager),
       keyboardComponent (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard) {
     setOpaque (true);
     // Panels and their tabs

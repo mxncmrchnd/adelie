@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AdeliePreset name="Lead - Square PWM" stateVersion="4">
+  <PARAM id="osc1_wave" value="3"/>
+  <PARAM id="osc1_pw" value="0.5"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="3"/>
+  <PARAM id="osc2_pw" value="0.3"/>
+  <PARAM id="osc2_fine" value="-6"/>
+  <PARAM id="osc2_volume" value="0.5"/>
+  <PARAM id="attack" value="0.005"/>
+  <PARAM id="decay" value="0.2"/>
+  <PARAM id="sustain" value="0.9"/>
+  <PARAM id="release" value="0.15"/>
+  <PARAM id="lp_enabled" value="1"/>
+  <PARAM id="lp_cutoff" value="2600"/>
+  <PARAM id="lp_resonance" value="0.15"/>
+  <PARAM id="lfoAmp_wave" value="3"/>
+  <PARAM id="lfoAmp_sync" value="0"/>
+  <PARAM id="lfoAmp_hz" value="0.8"/>
+  <PARAM id="lfoAmp_slot1_dest" value="8"/>
+  <PARAM id="lfoAmp_slot1_amount" value="0.7"/>
+  <PARAM id="lfoAmp_slot2_dest" value="9"/>
+  <PARAM id="lfoAmp_slot2_amount" value="-0.5"/>
+  <PARAM id="lfoPitch_wave" value="0"/>
+  <PARAM id="lfoPitch_sync" value="0"/>
+  <PARAM id="lfoPitch_hz" value="5"/>
+  <PARAM id="lfoPitch_slot1_dest" value="1"/>
+  <PARAM id="lfoPitch_slot1_amount" value="0.012"/>
+  <PARAM id="mono" value="1"/>
+  <PARAM id="glide" value="0.05"/>
+  <PARAM id="reverb_on" value="1"/>
+  <PARAM id="reverb_mix" value="0.15"/>
+</AdeliePreset>

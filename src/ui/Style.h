@@ -28,4 +28,7 @@ namespace Style
     void tabs (juce::TabbedComponent& t);
     // rounded dark box used behind displays (envelope curve, filter response...)
     void displayBox (juce::Graphics& g, juce::Rectangle<float> bounds);
+    // panel background with its title in the top-left corner (scope, presets)
+    void titledPanel (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title);
+    constexpr int panelTitleHeight = 28; // space taken by the title, from the top of the panel
 }

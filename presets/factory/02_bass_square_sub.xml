@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AdeliePreset name="Bass - Square Sub" stateVersion="4">
+  <PARAM id="osc1_wave" value="3"/>
+  <PARAM id="osc1_pw" value="0.5"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="0"/>
+  <PARAM id="osc2_octave" value="-1"/>
+  <PARAM id="osc2_volume" value="0.8"/>
+  <PARAM id="attack" value="0.002"/>
+  <PARAM id="decay" value="0.3"/>
+  <PARAM id="sustain" value="0.9"/>
+  <PARAM id="release" value="0.06"/>
+  <PARAM id="lp_enabled" value="1"/>
+  <PARAM id="lp_cutoff" value="900"/>
+  <PARAM id="lp_resonance" value="0.1"/>
+  <PARAM id="modenv_attack" value="0.001"/>
+  <PARAM id="modenv_decay" value="0.15"/>
+  <PARAM id="modenv_sustain" value="0"/>
+  <PARAM id="modenv_release" value="0.1"/>
+  <PARAM id="modenv_slot1_dest" value="13"/>
+  <PARAM id="modenv_slot1_amount" value="0.2"/>
+  <PARAM id="mono" value="1"/>
+</AdeliePreset>

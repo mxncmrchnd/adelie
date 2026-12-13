@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AdeliePreset name="Arp - Chip Square" stateVersion="4">
+  <PARAM id="osc1_wave" value="3"/>
+  <PARAM id="osc1_pw" value="0.25"/>
+  <PARAM id="osc1_phase" value="2"/>
+  <PARAM id="attack" value="0.001"/>
+  <PARAM id="decay" value="0.12"/>
+  <PARAM id="sustain" value="0.35"/>
+  <PARAM id="release" value="0.05"/>
+  <PARAM id="vel_amp" value="0.3"/>
+  <PARAM id="delay_on" value="1"/>
+  <PARAM id="delay_sync" value="1"/>
+  <PARAM id="delay_rate" value="2"/>
+  <PARAM id="delay_pingpong" value="1"/>
+  <PARAM id="delay_feedback" value="0.3"/>
+  <PARAM id="delay_mix" value="0.2"/>
+</AdeliePreset>

@@ -47,6 +47,10 @@ if(WIN32)
     )
 endif()
 
+# Factory presets: every XML file in presets/factory, embedded in the plugin (listed in file name order).
+# CONFIGURE_DEPENDS: adding or removing a preset file is picked up at the next build.
+file(GLOB ADELIE_FACTORY_PRESETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/presets/factory/*.xml)
+
 juce_add_binary_data(AdelieAssets
     HEADER_NAME BinaryData.h
     NAMESPACE BinaryData
@@ -54,7 +58,8 @@ juce_add_binary_data(AdelieAssets
         assets/logo.png
         assets/fonts/InterRegular.ttf
         assets/fonts/InterSemiBold.ttf
-        assets/fonts/InterBold.ttf)
+        assets/fonts/InterBold.ttf
+        ${ADELIE_FACTORY_PRESETS})
 
 target_compile_options(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,COMPILE_OPTIONS>)
 target_include_directories(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,INCLUDE_DIRECTORIES>)
@@ -70,12 +75,15 @@ target_sources(Adelie
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
         src/dsp/VoiceFilter.cpp
+        src/presets/PresetManager.cpp
         src/ui/EffectsPanel.cpp
         src/ui/EnvelopeTab.cpp
         src/ui/FilterTab.cpp
         src/ui/LfoTab.cpp
         src/ui/MidiTab.cpp
         src/ui/OscillatorTab.cpp
+        src/ui/PresetPanel.cpp
+        src/ui/ScopePanel.cpp
         src/ui/Style.cpp
         src/ui/VoiceTab.cpp
         src/ui/WaveButton.cpp)

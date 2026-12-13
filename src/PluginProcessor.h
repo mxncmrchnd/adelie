@@ -3,6 +3,8 @@
 #include "Parameters.h"
 #include "dsp/AdelieSynth.h"
 #include "dsp/FxChain.h"
+#include "dsp/ScopeBuffer.h"
+#include "presets/PresetManager.h"
 
 class AdelieAudioProcessor final : public juce::AudioProcessor {
     public:
@@ -21,16 +23,21 @@ class AdelieAudioProcessor final : public juce::AudioProcessor {
         bool isMidiEffect() const override;
         // Longest delay + reverb tail, so hosts don't cut the effects off
         double getTailLengthSeconds() const override { return 10.0; }
-        int getNumPrograms() override { return 1; }
-        int getCurrentProgram() override { return 0; }
-        void setCurrentProgram (int) override {}
-        const juce::String getProgramName (int) override { return {}; }
+        // Host programs: Init, then the factory presets (user presets are only in the preset menu)
+        int getNumPrograms() override { return presetManager.getNumPrograms(); }
+        int getCurrentProgram() override { return presetManager.getCurrentProgram(); }
+        void setCurrentProgram (int index) override { presetManager.setCurrentProgram (index); }
+        const juce::String getProgramName (int index) override { return presetManager.getProgramName (index); }
         void changeProgramName (int, const juce::String&) override {}
         void getStateInformation (juce::MemoryBlock& destData) override;
         void setStateInformation (const void* data, int sizeInBytes) override;
+        // Migrates a state saved at `fromVersion` (missing parameters get their default) and loads it
+        void loadState (juce::ValueTree state, int fromVersion);
 
         juce::AudioProcessorValueTreeState apvts; // declared before `params`, which reads from it
         juce::MidiKeyboardState keyboardState;
+        PresetManager presetManager { *this };     // after apvts
+        ScopeBuffer   scope;                       // output samples for the oscilloscope
 
     private:
         void updateVoices (int numSamples, float modWheelStart, float aftertouchStart);

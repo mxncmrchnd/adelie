@@ -88,3 +88,14 @@ void Style::displayBox (juce::Graphics& g, juce::Rectangle<float> bounds) {
     g.setColour (border());
     g.drawRoundedRectangle (bounds, 6.0f, 0.5f);
 }
+
+void Style::titledPanel (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title) {
+    const auto box = bounds.toFloat().reduced (1.0f);
+    g.setColour (panelBg());
+    g.fillRoundedRectangle (box, 4.0f);
+    g.setColour (border());
+    g.drawRoundedRectangle (box, 4.0f, 1.0f);
+    g.setFont (font (12.0f, Weight::bold));
+    g.setColour (grey());
+    g.drawText (title, bounds.reduced (10, 6).removeFromTop (18), juce::Justification::centredLeft);
+}

@@ -50,6 +50,7 @@ void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
         phase = 0.0;
     masterGain.reset (sampleRate, 0.02); // 20 ms
     masterGain.setCurrentAndTargetValue (params.masterVol->load());
+    scope.setSampleRate (sampleRate);
 }
 
 void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -66,6 +67,7 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     effects.process (buffer, readFxParams());
     masterGain.setTargetValue (params.masterVol->load());
     masterGain.applyGain (buffer, numSamples);
+    scope.push (buffer);
 }
 
 FxParams AdelieAudioProcessor::readFxParams() const {
@@ -244,7 +246,12 @@ void AdelieAudioProcessor::setStateInformation (const void* data, int sizeInByte
         return;
     auto state = juce::ValueTree::fromXml (*xml);
     const int version = state.getProperty (Params::stateVersionProperty, 1); // no attribute = Adelie 1.0.0
-    migrateState (state, version);
+    loadState (state, version);
+    presetManager.stateRestored(); // the preset name comes with the state
+}
+
+void AdelieAudioProcessor::loadState (juce::ValueTree state, int fromVersion) {
+    migrateState (state, fromVersion);
     apvts.replaceState (state);
 }
 
