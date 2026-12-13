@@ -6,6 +6,7 @@
 #include "ui/LfoTab.h"
 #include "ui/MidiTab.h"
 #include "ui/FilterTab.h"
+#include "ui/VoiceTab.h"
 #include "ui/PlaceholderPanel.h"
 
 // On-screen keyboard without note names
@@ -33,6 +34,7 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         // Tab contents (declared before the tabbed components that show them)
         OscillatorTab osc1Tab, osc2Tab, osc3Tab;
         FilterTab     hpTab, lpTab;
+        VoiceTab      voiceTab;
         EnvelopeTab   ampEnvTab, modEnvTab;
         LfoTab        lfo1Tab, lfo2Tab;
         MidiTab       midiTab;

@@ -62,6 +62,7 @@ target_sources(Adelie
         src/PluginEditor.cpp
         src/PluginProcessor.cpp
         src/Parameters.cpp
+        src/dsp/AdelieSynth.cpp
         src/dsp/ModMatrix.cpp
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
@@ -72,6 +73,7 @@ target_sources(Adelie
         src/ui/MidiTab.cpp
         src/ui/OscillatorTab.cpp
         src/ui/Style.cpp
+        src/ui/VoiceTab.cpp
         src/ui/WaveButton.cpp)
 
 # lets files include "Parameters.h", "dsp/...", "ui/..." from any folder

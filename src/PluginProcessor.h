@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Parameters.h"
-#include "dsp/SynthVoice.h"
+#include "dsp/AdelieSynth.h"
 
 class AdelieAudioProcessor final : public juce::AudioProcessor {
     public:
@@ -37,7 +37,7 @@ class AdelieAudioProcessor final : public juce::AudioProcessor {
 
         static constexpr int numVoices = 16;
         ParameterRefs params;
-        juce::Synthesiser synthesiser;
+        AdelieSynth synthesiser;
         double lfoPhase[Params::numLfos] = {}; // shared LFO positions in cycles, not wrapped (S&H counts cycles)
         double lastBpm    = 120.0;              // kept when the host stops reporting a tempo
         float  modWheel   = 0.0f;               // CC 1, 0..1

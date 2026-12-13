@@ -1,8 +1,6 @@
 #include "SynthVoice.h"
-#include <algorithm>
 
 SynthVoice::SynthVoice() {
-    heldNotes.reserve (128); // no allocation on the audio thread while notes are held
     oscillators[0].setIsModulator (true); // osc 1 drives sync, FM and ring mod of osc 2 and 3
 }
 
@@ -21,6 +19,7 @@ void SynthVoice::setCurrentPlaybackSampleRate (double newRate) {
     lowPassFilter.prepare  (newRate, juce::dsp::StateVariableTPTFilterType::lowpass);
     highPassFilter.prepare (newRate, juce::dsp::StateVariableTPTFilterType::highpass);
     ampMod.reset (newRate, 0.005); // 5 ms
+    declickCoeff = (float) std::exp (-1.0 / (0.003 * newRate)); // 3 ms time constant
     setGlideTime (glideSeconds);
 }
 
@@ -43,50 +42,72 @@ void SynthVoice::pitchWheelMoved (int newPitchWheelValue) {
     bend = bendFromWheel (newPitchWheelValue);
 }
 
+// A new note, from silence or from a cut note (always restarts the envelopes from zero)
 void SynthVoice::startNote (int midiNoteNumber, float velocity, juce::SynthesiserSound*, int pitchWheelPosition) {
-    const bool isLegato = isMonoMode && isVoiceActive() && adsr.isActive(); // mono, already playing
-    targetNotePitch = (float) midiNoteNumber;
+    targetNotePitch  = (float) midiNoteNumber;
+    currentNotePitch = glideStartPitch >= 0.0f ? glideStartPitch : targetNotePitch;
+    glideStartPitch  = -1.0f;
     bend = bendFromWheel (pitchWheelPosition);
-    if (!isLegato) {
-        currentNotePitch = (float) midiNoteNumber; // no glide on the first note
-        noteVelocity = velocity;
-        adsr.reset();
-        modEnv.reset();
-        modEnvValue = 0.0f;
-        for (auto& phase : retrigPhase)
-            phase = 0.0;
-        retrigSeed = noiseRandom.nextInt (1 << 20);
-        // modulation is computed at the first sample, then oscillators, filters and amp snap to it
-        samplesToTick = 0;
-        noteStartPending = true;
-    }
+    noteVelocity = velocity;
+    adsr.reset();
+    modEnv.reset();
+    modEnvValue = 0.0f;
+    restartNoteModulation();
+    // modulation is computed at the first sample, then oscillators, filters and amp snap to it
+    samplesToTick = 0;
+    noteStartPending = true;
     adsr.noteOn();
     modEnv.noteOn();
-    if (isMonoMode)
-        heldNotes.erase (std::remove (heldNotes.begin(), heldNotes.end(), midiNoteNumber), heldNotes.end());
-    heldNotes.push_back (midiNoteNumber);
+}
+
+void SynthVoice::changeNote (int midiNoteNumber, float velocity, bool retrigger) {
+    targetNotePitch = (float) midiNoteNumber; // glides there if a glide time is set
+    if (!retrigger)
+        return;
+    noteVelocity = velocity;
+    restartNoteModulation();
+    adsr.noteOn();   // juce::ADSR restarts the attack from the current level: no click
+    modEnv.noteOn();
+}
+
+void SynthVoice::restartNoteModulation() {
+    for (auto& phase : retrigPhase)
+        phase = 0.0;
+    retrigSeed = noiseRandom.nextInt (1 << 20);
 }
 
 void SynthVoice::stopNote (float, bool allowTailOff) {
-    if (isMonoMode) {
-        heldNotes.erase (std::remove (heldNotes.begin(), heldNotes.end(), getCurrentlyPlayingNote()), heldNotes.end());
-        if (!heldNotes.empty()) {
-            targetNotePitch = (float) heldNotes.back(); // return to the previous held note
-            return;
-        }
+    if (allowTailOff) {
         adsr.noteOff();
         modEnv.noteOff();
         return;
     }
-    heldNotes.clear();
-    if (allowTailOff) {
-        adsr.noteOff();
-        modEnv.noteOff();
-    } else {
-        adsr.reset();
-        modEnv.reset();
-        clearCurrentNote();
+    // Cut (voice stolen or all notes off): fade out the jump instead of clicking
+    declickL += lastOutL;
+    declickR += lastOutR;
+    lastOutL = lastOutR = 0.0f;
+    lastGain = 0.0f;
+    adsr.reset();
+    modEnv.reset();
+    clearCurrentNote();
+}
+
+void SynthVoice::renderDeclick (juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples) {
+    if (declickL == 0.0f && declickR == 0.0f)
+        return;
+    const bool isStereo = outputBuffer.getNumChannels() >= 2;
+    for (int s = 0; s < numSamples; ++s) {
+        if (isStereo) {
+            outputBuffer.addSample (0, startSample + s, declickL);
+            outputBuffer.addSample (1, startSample + s, declickR);
+        } else {
+            outputBuffer.addSample (0, startSample + s, (declickL + declickR) * 0.5f);
+        }
+        declickL *= declickCoeff;
+        declickR *= declickCoeff;
     }
+    if (std::abs (declickL) < 1.0e-6f) declickL = 0.0f;
+    if (std::abs (declickR) < 1.0e-6f) declickR = 0.0f;
 }
 
 void SynthVoice::setADSRParameters (const juce::ADSR::Parameters& params) {
@@ -167,18 +188,22 @@ void SynthVoice::updateModulation (int bufferIndex) {
 
 void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples) {
     if (!adsr.isActive()) {
-        clearCurrentNote();
+        if (getCurrentlyPlayingSound() != nullptr)
+            clearCurrentNote();
+        lastGain = 0.0f;
+        renderDeclick (outputBuffer, startSample, numSamples); // tail of a cut note, if any
         return;
     }
     const bool  isStereo    = outputBuffer.getNumChannels() >= 2;
-    const bool  gliding     = isMonoMode && glideActive;
     const int   blockOffset = startSample;
     const float va          = modulation.velocityToAmp;
     const float level       = 0.15f * (1.0f - va + va * noteVelocity);
-    if (!gliding)
+    if (!glideActive)
         currentNotePitch = targetNotePitch;
 
     for (int s = 0; s < numSamples; ++s) {
+        // glide: exponential approach to the target (a glide start was set, or a mono note change)
+        const bool gliding = currentNotePitch != targetNotePitch;
         if (gliding) {
             currentNotePitch = targetNotePitch + glideCoeff * (currentNotePitch - targetNotePitch);
             if (std::abs (currentNotePitch - targetNotePitch) < 0.01f)
@@ -212,18 +237,30 @@ void SynthVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer, int st
             right = lowPassFilter.processSample (1, right);
         }
         const float gain = level * adsr.getNextSample() * ampMod.getNextValue();
+        lastGain = gain;
+        lastOutL = left  * gain;
+        lastOutR = right * gain;
+        const float outL = lastOutL + declickL;
+        const float outR = lastOutR + declickR;
+        declickL *= declickCoeff;
+        declickR *= declickCoeff;
         if (isStereo) {
-            outputBuffer.addSample (0, startSample, left  * gain);
-            outputBuffer.addSample (1, startSample, right * gain);
+            outputBuffer.addSample (0, startSample, outL);
+            outputBuffer.addSample (1, startSample, outR);
         } else {
-            outputBuffer.addSample (0, startSample, (left + right) * 0.5f * gain);
+            outputBuffer.addSample (0, startSample, (outL + outR) * 0.5f);
         }
         ++startSample;
         if (!adsr.isActive()) {
             clearCurrentNote();
+            lastGain = 0.0f;
+            lastOutL = lastOutR = 0.0f;
+            renderDeclick (outputBuffer, startSample, numSamples - s - 1);
             break;
         }
     }
+    if (std::abs (declickL) < 1.0e-6f) declickL = 0.0f;
+    if (std::abs (declickR) < 1.0e-6f) declickR = 0.0f;
     highPassFilter.snapToZero();
     lowPassFilter.snapToZero();
 }

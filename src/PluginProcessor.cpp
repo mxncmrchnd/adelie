@@ -80,7 +80,6 @@ void AdelieAudioProcessor::scanMidiControllers (const juce::MidiBuffer& midi) {
 
 // Reads the parameters and passes them to every voice, once per block
 void AdelieAudioProcessor::updateVoices (int numSamples, float modWheelStart, float aftertouchStart) {
-    const bool monoMode = params.mono->load() > 0.5f;
     // Amp and mod envelopes
     juce::ADSR::Parameters adsrParams;
     adsrParams.attack  = params.attack->load();
@@ -178,11 +177,19 @@ void AdelieAudioProcessor::updateVoices (int numSamples, float modWheelStart, fl
     hpParams.cutoff    = std::min (params.highPass.cutoff->load(), lpParams.cutoff);
     hpParams.resonance = params.highPass.resonance->load();
     hpParams.slope     = (int) params.highPass.slope->load();
-    const float glideTime = monoMode ? params.glide->load() : 0.0f;
+    // Voice management (enables the voices within the polyphony, releases all notes on a mode switch)
+    VoiceSettings voiceSettings;
+    voiceSettings.mono          = params.mono->load() > 0.5f;
+    voiceSettings.polyphony     = (int) params.polyphony->load();
+    voiceSettings.stealPolicy   = (int) params.voiceSteal->load();
+    voiceSettings.notePriority  = (int) params.monoPriority->load();
+    voiceSettings.monoRetrigger = params.monoRetrigger->load() > 0.5f;
+    voiceSettings.glideMode     = (int) params.glideMode->load();
+    synthesiser.setVoiceSettings (voiceSettings);
+    // Glide happens only where AdelieSynth asks for it (see the glide mode)
+    const float glideTime = params.glide->load();
     for (int i = 0; i < synthesiser.getNumVoices(); ++i) {
         if (auto* voice = dynamic_cast<SynthVoice*> (synthesiser.getVoice (i))) {
-            voice->setEnabled (monoMode ? (i == 0) : true); // mono uses voice 0 only (until phase 4)
-            voice->setMonoMode (monoMode);
             voice->setADSRParameters (adsrParams);
             voice->setModEnvParameters (modEnvParams);
             voice->setModulation (modulation);

@@ -69,6 +69,11 @@ namespace ParamIDs
     // Voicing and output
     inline constexpr const char* mono      = "mono";
     inline constexpr const char* glide     = "glide";
+    inline constexpr const char* polyphony     = "polyphony";
+    inline constexpr const char* voiceSteal    = "voice_steal";    // choices: StealPolicy (AdelieSynth.h)
+    inline constexpr const char* monoPriority  = "mono_priority";  // choices: NotePriority
+    inline constexpr const char* monoRetrigger = "mono_retrigger"; // off = legato
+    inline constexpr const char* glideMode     = "glide_mode";     // choices: GlideMode
     inline constexpr const char* masterVol = "master_vol";
 }
 
@@ -110,4 +115,5 @@ struct ParameterRefs
     Filter lowPass, highPass;
     Value velocityToAmp, bendRange;
     Value mono, glide, masterVol;
+    Value polyphony, voiceSteal, monoPriority, monoRetrigger, glideMode;
 };

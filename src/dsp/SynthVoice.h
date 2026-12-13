@@ -1,6 +1,5 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <vector>
 #include "Oscillator.h"
 #include "VoiceFilter.h"
 #include "ModMatrix.h"
@@ -50,13 +49,22 @@ class SynthVoice : public juce::SynthesiserVoice {
         void setOscParams (int oscIndex, const OscParams& params);
         void setFilterParams (const FilterParams& lowPass, const FilterParams& highPass);
         void setModulation (const VoiceModulation& newModulation) { modulation = newModulation; }
-        void setMonoMode (bool mono) { isMonoMode = mono; }
-        void setEnabled (bool shouldBeEnabled) { isEnabled = shouldBeEnabled; }
         void setGlideTime (float seconds);
+
+        // Called by AdelieSynth
+        void setEnabled (bool shouldBeEnabled) { isEnabled = shouldBeEnabled; } // beyond the polyphony: no new notes
+        // Pitch the next startNote() glides from (-1 = no glide). Reset by startNote().
+        void setGlideStart (float midiNote) { glideStartPitch = midiNote; }
+        // Mono: move a playing note to another one, gliding to it. retrigger: restart the envelopes
+        // (from their current level) and retriggered LFOs, and take the new velocity. Otherwise legato.
+        void changeNote (int midiNoteNumber, float velocity, bool retrigger);
+        float getCurrentLevel() const { return lastGain; } // for the "quietest" steal policy
 
     private:
         void updateOscillatorPitch();
         void updateModulation (int bufferIndex); // one control tick
+        void restartNoteModulation();            // LFO phases and S&H seed of a new note
+        void renderDeclick (juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples);
         static float bendFromWheel (int wheelValue);
 
         static constexpr int controlInterval = 16; // samples between modulation updates
@@ -66,11 +74,15 @@ class SynthVoice : public juce::SynthesiserVoice {
         juce::ADSR  adsr, modEnv;
         juce::Random noiseRandom;
 
-        bool  isMonoMode = false;
-        bool  isEnabled  = true;
-        std::vector<int> heldNotes; // mono note stack (rewritten in phase 4)
+        bool  isEnabled    = true;
         float noteVelocity = 0.0f;
         float bend         = 0.0f;  // pitch wheel, -1..1
+        float lastGain     = 0.0f;  // amp gain of the last rendered sample
+
+        // Declick: when a note is cut (voice stolen), the jump in the output is faded out over a few ms
+        float lastOutL = 0.0f, lastOutR = 0.0f;
+        float declickL = 0.0f, declickR = 0.0f;
+        float declickCoeff = 0.0f;
 
         // modulation
         VoiceModulation modulation;
@@ -82,7 +94,8 @@ class SynthVoice : public juce::SynthesiserVoice {
         float  oscPitchOffset[numOscillators] = {}; // semitones, from pitch modulation and bend
         juce::SmoothedValue<float> ampMod { 1.0f };
 
-        // glide (mono only)
+        // glide
+        float glideStartPitch  = -1.0f;
         float currentNotePitch = 60.0f;
         float targetNotePitch  = 60.0f;
         float glideSeconds     = 0.0f;

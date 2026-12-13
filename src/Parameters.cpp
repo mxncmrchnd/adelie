@@ -6,6 +6,7 @@ namespace
     constexpr int firstVersion        = 1;
     constexpr int oscExtrasVersion    = 2; // phase 2: oscillator extras
     constexpr int modulationVersion   = 3; // phase 3: modulation engine
+    constexpr int voicingVersion      = 4; // phase 4: voice management
 
     juce::ParameterID pid (const juce::String& id, int version = firstVersion) { return { id, version }; }
 
@@ -164,6 +165,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
         pid (velocityToAmp, modulationVersion), "Velocity to Amp", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f));
     params.push_back (std::make_unique<juce::AudioParameterInt> (
         pid (bendRange, modulationVersion), "Pitch Bend Range", 0, 24, 2));
+
+    // Voice management (phase 4). Defaults keep the earlier behavior: 16 voices, mono legato with last-note priority.
+    params.push_back (std::make_unique<juce::AudioParameterInt> (
+        pid (polyphony, voicingVersion), "Polyphony", 1, 16, 16));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (voiceSteal, voicingVersion), "Voice Steal", juce::StringArray { "Oldest", "Quietest", "Lowest" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (monoPriority, voicingVersion), "Mono Priority", juce::StringArray { "Last", "Low", "High" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        pid (monoRetrigger, voicingVersion), "Mono Retrigger", false));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (glideMode, voicingVersion), "Glide Mode", juce::StringArray { "Legato", "Always" }, 0));
     return { params.begin(), params.end() };
 }
 
@@ -226,4 +239,9 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
     mono      = lookup (state, ParamIDs::mono);
     glide     = lookup (state, ParamIDs::glide);
     masterVol = lookup (state, ParamIDs::masterVol);
+    polyphony     = lookup (state, ParamIDs::polyphony);
+    voiceSteal    = lookup (state, ParamIDs::voiceSteal);
+    monoPriority  = lookup (state, ParamIDs::monoPriority);
+    monoRetrigger = lookup (state, ParamIDs::monoRetrigger);
+    glideMode     = lookup (state, ParamIDs::glideMode);
 }
