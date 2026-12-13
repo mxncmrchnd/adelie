@@ -1,10 +1,24 @@
 #include "Style.h"
 #include <BinaryData.h>
 
-juce::Font Style::font (float size) {
-    static auto typeface = juce::Typeface::createSystemTypefaceFor (
-        BinaryData::ManropeRegular_ttf, BinaryData::ManropeRegular_ttfSize);
-    return juce::Font (juce::FontOptions (typeface)).withHeight (size);
+juce::Typeface::Ptr Style::typeface (Weight weight) {
+    // Inter 18pt static files (the optical size drawn for small text)
+    static auto regular  = juce::Typeface::createSystemTypefaceFor (BinaryData::InterRegular_ttf,  BinaryData::InterRegular_ttfSize);
+    static auto semiBold = juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize);
+    static auto bold     = juce::Typeface::createSystemTypefaceFor (BinaryData::InterBold_ttf,     BinaryData::InterBold_ttfSize);
+    switch (weight) {
+        case Weight::semiBold: return semiBold;
+        case Weight::bold:     return bold;
+        default:               return regular;
+    }
+}
+
+juce::Font Style::font (float size, Weight weight) {
+    return juce::Font (juce::FontOptions (typeface (weight))).withHeight (size);
+}
+
+void Style::useAsDefaultFont() {
+    juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypeface (typeface (Weight::regular));
 }
 
 void Style::knob (juce::Slider& s) {

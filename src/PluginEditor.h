@@ -7,6 +7,7 @@
 #include "ui/MidiTab.h"
 #include "ui/FilterTab.h"
 #include "ui/VoiceTab.h"
+#include "ui/EffectsPanel.h"
 #include "ui/PlaceholderPanel.h"
 
 // On-screen keyboard without note names
@@ -16,21 +17,14 @@ class NoTextKeyboard : public juce::MidiKeyboardComponent {
         juce::String getWhiteNoteText (int) override { return {}; }
 };
 
-// Main window: 4 panels (oscillators, filters, modulators, effects + scope + presets)
-// above a strip with the keyboard, poly/mono, glide, master volume and logo.
-class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                         private juce::Timer {
+// Main window: 4 panels (oscillators, filters + voice, modulators, effects + scope + presets)
+// above a strip with the keyboard, master volume and logo.
+class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor {
     public:
         explicit AdelieAudioProcessorEditor (AdelieAudioProcessor&);
-        ~AdelieAudioProcessorEditor() override;
         void paint (juce::Graphics&) override;
         void resized() override;
     private:
-        void timerCallback() override;
-        void updateMonoButtons();
-        void setMono (bool mono);
-
-        AdelieAudioProcessor& processorRef;
         // Tab contents (declared before the tabbed components that show them)
         OscillatorTab osc1Tab, osc2Tab, osc3Tab;
         FilterTab     hpTab, lpTab;
@@ -42,15 +36,14 @@ class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor,
         juce::TabbedComponent oscillatorPanel { juce::TabbedButtonBar::TabsAtTop };
         juce::TabbedComponent filterPanel     { juce::TabbedButtonBar::TabsAtTop };
         juce::TabbedComponent modulatorPanel  { juce::TabbedButtonBar::TabsAtTop };
-        PlaceholderPanel effectsPanel { "EFFECTS", "Effects: phase 5" };
+        EffectsPanel     effectsPanel;
         PlaceholderPanel scopePanel   { "SCOPE",   "Waveform screen: phase 6" };
         PlaceholderPanel presetPanel  { "PRESETS", "Presets: phase 6" };
         // Bottom strip
         NoTextKeyboard keyboardComponent;
-        juce::TextButton polyButton, monoButton;
-        juce::Label  modeLabel, glideLabel, masterVolLabel;
-        juce::Slider glideSlider, masterVolSlider;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> glideAttachment, masterVolAttachment;
+        juce::Label  masterVolLabel;
+        juce::Slider masterVolSlider;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;
         juce::Image logoImage;
         juce::Rectangle<int> logoBounds;
         juce::TooltipWindow tooltipWindow { this, 600 }; // shows the controls' tooltips

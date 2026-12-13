@@ -7,6 +7,14 @@ namespace
     constexpr int oscExtrasVersion    = 2; // phase 2: oscillator extras
     constexpr int modulationVersion   = 3; // phase 3: modulation engine
     constexpr int voicingVersion      = 4; // phase 4: voice management
+    constexpr int effectsVersion      = 5; // phase 5: effects
+
+    juce::NormalisableRange<float> logRange (float min, float max) // even steps per octave on the knob
+    {
+        return { min, max,
+                 [] (float start, float end, float t) { return start * std::pow (end / start, t); },
+                 [] (float start, float end, float v) { return std::log (v / start) / std::log (end / start); } };
+    }
 
     juce::ParameterID pid (const juce::String& id, int version = firstVersion) { return { id, version }; }
 
@@ -177,6 +185,55 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
         pid (monoRetrigger, voicingVersion), "Mono Retrigger", false));
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         pid (glideMode, voicingVersion), "Glide Mode", juce::StringArray { "Legato", "Always" }, 0));
+
+    // Effects (phase 5). All off by default: older projects sound the same.
+    auto addBool = [&] (const char* id, const juce::String& name, bool def) {
+        params.push_back (std::make_unique<juce::AudioParameterBool> (pid (id, effectsVersion), name, def));
+    };
+    auto addFloat = [&] (const char* id, const juce::String& name, juce::NormalisableRange<float> range, float def) {
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (pid (id, effectsVersion), name, range, def));
+    };
+    const juce::NormalisableRange<float> unit (0.0f, 1.0f, 0.001f);
+    const juce::NormalisableRange<float> eqGain (-12.0f, 12.0f, 0.1f);
+    addBool  (distOn,    "Distortion On", false);
+    addFloat (distDrive, "Distortion Drive", unit, 0.5f);
+    addFloat (distTone,  "Distortion Tone",  unit, 0.7f);
+    addFloat (distMix,   "Distortion Mix",   unit, 1.0f);
+    addBool  (chorusOn,    "Chorus On", false);
+    addFloat (chorusRate,  "Chorus Rate",  logRange (0.05f, 5.0f), 0.8f);
+    addFloat (chorusDepth, "Chorus Depth", unit, 0.4f);
+    addFloat (chorusMix,   "Chorus Mix",   unit, 0.5f);
+    addBool  (phaserOn,       "Phaser On", false);
+    addFloat (phaserRate,     "Phaser Rate",     logRange (0.05f, 5.0f), 0.5f);
+    addFloat (phaserDepth,    "Phaser Depth",    unit, 0.6f);
+    addFloat (phaserFeedback, "Phaser Feedback", juce::NormalisableRange<float> (-0.9f, 0.9f, 0.001f), 0.4f);
+    addFloat (phaserMix,      "Phaser Mix",      unit, 0.5f);
+    addBool  (delayOn,   "Delay On", false);
+    addBool  (delaySync, "Delay Sync", true);
+    // Synced delay times, as note values (see Delay::rateInBeats). Append only.
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (delayRate, effectsVersion), "Delay Rate",
+        juce::StringArray { "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1/1" }, 5));
+    addFloat (delayTime,     "Delay Time",     logRange (1.0f, 2000.0f), 375.0f);
+    addFloat (delayFeedback, "Delay Feedback", juce::NormalisableRange<float> (0.0f, 0.95f, 0.001f), 0.4f);
+    addBool  (delayPingPong, "Delay Ping-Pong", false);
+    addFloat (delayMix,      "Delay Mix",      unit, 0.3f);
+    addBool  (reverbOn,      "Reverb On", false);
+    addFloat (reverbSize,    "Reverb Size",    unit, 0.5f);
+    addFloat (reverbDamping, "Reverb Damping", unit, 0.5f);
+    addFloat (reverbWidth,   "Reverb Width",   unit, 1.0f);
+    addFloat (reverbMix,     "Reverb Mix",     unit, 0.25f);
+    addBool  (eqOn,      "EQ On", false);
+    addFloat (eqLow,     "EQ Low",  eqGain, 0.0f);
+    addFloat (eqMid,     "EQ Mid",  eqGain, 0.0f);
+    addFloat (eqMidFreq, "EQ Mid Frequency", logRange (200.0f, 8000.0f), 1000.0f);
+    addFloat (eqHigh,    "EQ High", eqGain, 0.0f);
+    addBool  (compOn,        "Compressor On", false);
+    addFloat (compThreshold, "Compressor Threshold", juce::NormalisableRange<float> (-40.0f, 0.0f, 0.1f), -12.0f);
+    addFloat (compRatio,     "Compressor Ratio",     juce::NormalisableRange<float> (1.0f, 20.0f, 0.01f, 0.4f), 3.0f);
+    addFloat (compAttack,    "Compressor Attack",    logRange (0.1f, 100.0f), 10.0f);
+    addFloat (compRelease,   "Compressor Release",   logRange (10.0f, 1000.0f), 150.0f);
+    addFloat (compMakeup,    "Compressor Makeup",    juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 0.0f);
     return { params.begin(), params.end() };
 }
 
@@ -244,4 +301,13 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
     monoPriority  = lookup (state, ParamIDs::monoPriority);
     monoRetrigger = lookup (state, ParamIDs::monoRetrigger);
     glideMode     = lookup (state, ParamIDs::glideMode);
+    auto get = [&state] (const char* id) { return lookup (state, id); };
+    fx = { get (distOn), get (distDrive), get (distTone), get (distMix),
+           get (chorusOn), get (chorusRate), get (chorusDepth), get (chorusMix),
+           get (phaserOn), get (phaserRate), get (phaserDepth), get (phaserFeedback), get (phaserMix),
+           get (delayOn), get (delaySync), get (delayRate), get (delayTime), get (delayFeedback),
+           get (delayPingPong), get (delayMix),
+           get (reverbOn), get (reverbSize), get (reverbDamping), get (reverbWidth), get (reverbMix),
+           get (eqOn), get (eqLow), get (eqMid), get (eqMidFreq), get (eqHigh),
+           get (compOn), get (compThreshold), get (compRatio), get (compAttack), get (compRelease), get (compMakeup) };
 }

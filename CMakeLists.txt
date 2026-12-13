@@ -52,7 +52,9 @@ juce_add_binary_data(AdelieAssets
     NAMESPACE BinaryData
     SOURCES
         assets/logo.png
-        assets/ManropeRegular.ttf)
+        assets/fonts/InterRegular.ttf
+        assets/fonts/InterSemiBold.ttf
+        assets/fonts/InterBold.ttf)
 
 target_compile_options(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,COMPILE_OPTIONS>)
 target_include_directories(AdelieAssets PRIVATE $<TARGET_PROPERTY:Adelie,INCLUDE_DIRECTORIES>)
@@ -63,10 +65,12 @@ target_sources(Adelie
         src/PluginProcessor.cpp
         src/Parameters.cpp
         src/dsp/AdelieSynth.cpp
+        src/dsp/FxChain.cpp
         src/dsp/ModMatrix.cpp
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
         src/dsp/VoiceFilter.cpp
+        src/ui/EffectsPanel.cpp
         src/ui/EnvelopeTab.cpp
         src/ui/FilterTab.cpp
         src/ui/LfoTab.cpp

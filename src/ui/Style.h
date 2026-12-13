@@ -4,7 +4,11 @@
 // Shared look of the basic UI (to be replaced by a LookAndFeel in the UI rework)
 namespace Style
 {
-    juce::Font font (float size);
+    // Inter, embedded in three weights
+    enum class Weight { regular, semiBold, bold };
+    juce::Typeface::Ptr typeface (Weight weight);
+    juce::Font font (float size, Weight weight = Weight::regular);
+    void useAsDefaultFont(); // every JUCE widget (buttons, combo boxes, value boxes) draws with Inter
 
     inline juce::Colour grey()       { return juce::Colour (128, 128, 128); }
     inline juce::Colour darkBg()     { return juce::Colour (0xff1a1a1a); }

@@ -75,6 +75,43 @@ namespace ParamIDs
     inline constexpr const char* monoRetrigger = "mono_retrigger"; // off = legato
     inline constexpr const char* glideMode     = "glide_mode";     // choices: GlideMode
     inline constexpr const char* masterVol = "master_vol";
+    // Effects, in chain order
+    inline constexpr const char* distOn         = "dist_on";
+    inline constexpr const char* distDrive      = "dist_drive";
+    inline constexpr const char* distTone       = "dist_tone";
+    inline constexpr const char* distMix        = "dist_mix";
+    inline constexpr const char* chorusOn       = "chorus_on";
+    inline constexpr const char* chorusRate     = "chorus_rate";
+    inline constexpr const char* chorusDepth    = "chorus_depth";
+    inline constexpr const char* chorusMix      = "chorus_mix";
+    inline constexpr const char* phaserOn       = "phaser_on";
+    inline constexpr const char* phaserRate     = "phaser_rate";
+    inline constexpr const char* phaserDepth    = "phaser_depth";
+    inline constexpr const char* phaserFeedback = "phaser_feedback";
+    inline constexpr const char* phaserMix      = "phaser_mix";
+    inline constexpr const char* delayOn        = "delay_on";
+    inline constexpr const char* delaySync      = "delay_sync";
+    inline constexpr const char* delayRate      = "delay_rate";     // synced time (choice of note values)
+    inline constexpr const char* delayTime      = "delay_time";     // free time in ms
+    inline constexpr const char* delayFeedback  = "delay_feedback";
+    inline constexpr const char* delayPingPong  = "delay_pingpong";
+    inline constexpr const char* delayMix       = "delay_mix";
+    inline constexpr const char* reverbOn       = "reverb_on";
+    inline constexpr const char* reverbSize     = "reverb_size";
+    inline constexpr const char* reverbDamping  = "reverb_damping";
+    inline constexpr const char* reverbWidth    = "reverb_width";
+    inline constexpr const char* reverbMix      = "reverb_mix";
+    inline constexpr const char* eqOn           = "eq_on";
+    inline constexpr const char* eqLow          = "eq_low";
+    inline constexpr const char* eqMid          = "eq_mid";
+    inline constexpr const char* eqMidFreq      = "eq_mid_freq";
+    inline constexpr const char* eqHigh         = "eq_high";
+    inline constexpr const char* compOn         = "comp_on";
+    inline constexpr const char* compThreshold  = "comp_threshold";
+    inline constexpr const char* compRatio      = "comp_ratio";
+    inline constexpr const char* compAttack     = "comp_attack";
+    inline constexpr const char* compRelease    = "comp_release";
+    inline constexpr const char* compMakeup     = "comp_makeup";
 }
 
 namespace Params
@@ -116,4 +153,13 @@ struct ParameterRefs
     Value velocityToAmp, bendRange;
     Value mono, glide, masterVol;
     Value polyphony, voiceSteal, monoPriority, monoRetrigger, glideMode;
+    struct Effects {
+        Value distOn, distDrive, distTone, distMix;
+        Value chorusOn, chorusRate, chorusDepth, chorusMix;
+        Value phaserOn, phaserRate, phaserDepth, phaserFeedback, phaserMix;
+        Value delayOn, delaySync, delayRate, delayTime, delayFeedback, delayPingPong, delayMix;
+        Value reverbOn, reverbSize, reverbDamping, reverbWidth, reverbMix;
+        Value eqOn, eqLow, eqMid, eqMidFreq, eqHigh;
+        Value compOn, compThreshold, compRatio, compAttack, compRelease, compMakeup;
+    } fx;
 };

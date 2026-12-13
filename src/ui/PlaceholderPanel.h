@@ -13,7 +13,7 @@ class PlaceholderPanel : public juce::Component {
             g.fillRoundedRectangle (bounds, 4.0f);
             g.setColour (Style::border());
             g.drawRoundedRectangle (bounds, 4.0f, 1.0f);
-            g.setFont (Style::font (12.0f));
+            g.setFont (Style::font (12.0f, Style::Weight::bold));
             g.setColour (Style::grey());
             g.drawText (title, getLocalBounds().reduced (10, 6).removeFromTop (18), juce::Justification::centredLeft);
             g.setFont (Style::font (10.0f));

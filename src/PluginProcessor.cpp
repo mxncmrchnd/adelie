@@ -44,8 +44,8 @@ bool AdelieAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 }
 
 void AdelieAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) {
-    juce::ignoreUnused (samplesPerBlock);
     synthesiser.setCurrentPlaybackSampleRate (sampleRate); // also prepares each voice
+    effects.prepare (sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     for (auto& phase : lfoPhase)
         phase = 0.0;
     masterGain.reset (sampleRate, 0.02); // 20 ms
@@ -63,8 +63,33 @@ void AdelieAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     scanMidiControllers (midiMessages);
     updateVoices (numSamples, modWheelStart, aftertouchStart);
     synthesiser.renderNextBlock (buffer, midiMessages, 0, numSamples);
+    effects.process (buffer, readFxParams());
     masterGain.setTargetValue (params.masterVol->load());
     masterGain.applyGain (buffer, numSamples);
+}
+
+FxParams AdelieAudioProcessor::readFxParams() const {
+    const auto& f = params.fx;
+    auto on = [] (const std::atomic<float>* v) { return v->load() > 0.5f; };
+    FxParams p;
+    p.distOn = on (f.distOn);   p.distDrive = f.distDrive->load();  p.distTone = f.distTone->load();
+    p.distMix = f.distMix->load();
+    p.chorusOn = on (f.chorusOn);   p.chorusRate = f.chorusRate->load();   p.chorusDepth = f.chorusDepth->load();
+    p.chorusMix = f.chorusMix->load();
+    p.phaserOn = on (f.phaserOn);   p.phaserRate = f.phaserRate->load();   p.phaserDepth = f.phaserDepth->load();
+    p.phaserFeedback = f.phaserFeedback->load();   p.phaserMix = f.phaserMix->load();
+    p.delayOn = on (f.delayOn);   p.delaySync = on (f.delaySync);   p.delayRate = (int) f.delayRate->load();
+    p.delayTimeMs = f.delayTime->load();   p.delayFeedback = f.delayFeedback->load();
+    p.delayPingPong = on (f.delayPingPong);   p.delayMix = f.delayMix->load();
+    p.reverbOn = on (f.reverbOn);   p.reverbSize = f.reverbSize->load();   p.reverbDamping = f.reverbDamping->load();
+    p.reverbWidth = f.reverbWidth->load();   p.reverbMix = f.reverbMix->load();
+    p.eqOn = on (f.eqOn);   p.eqLowDb = f.eqLow->load();   p.eqMidDb = f.eqMid->load();
+    p.eqMidFreq = f.eqMidFreq->load();   p.eqHighDb = f.eqHigh->load();
+    p.compOn = on (f.compOn);   p.compThresholdDb = f.compThreshold->load();   p.compRatio = f.compRatio->load();
+    p.compAttackMs = f.compAttack->load();   p.compReleaseMs = f.compRelease->load();
+    p.compMakeupDb = f.compMakeup->load();
+    p.bpm = lastBpm; // updated by updateVoices() earlier in the block
+    return p;
 }
 
 // Keeps the last mod wheel (CC 1) and channel pressure values of the block
@@ -202,6 +227,7 @@ void AdelieAudioProcessor::updateVoices (int numSamples, float modWheelStart, fl
 }
 
 juce::AudioProcessorEditor* AdelieAudioProcessor::createEditor() {
+    Style::useAsDefaultFont(); // before any widget is built
     return new AdelieAudioProcessorEditor (*this);
 }
 

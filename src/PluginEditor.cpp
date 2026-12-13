@@ -14,7 +14,6 @@ namespace
 
 AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     : AudioProcessorEditor (&p),
-      processorRef (p),
       osc1Tab (0, p.apvts),
       osc2Tab (1, p.apvts),
       osc3Tab (2, p.apvts),
@@ -27,6 +26,7 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
       lfo1Tab (0, p.apvts),
       lfo2Tab (1, p.apvts),
       midiTab (p.apvts),
+      effectsPanel (p.apvts),
       keyboardComponent (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard) {
     setOpaque (true);
     // Panels and their tabs
@@ -53,25 +53,6 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
     addAndMakeVisible (keyboardComponent);
     keyboardComponent.setAvailableRange (lowestKey, highestKey);
     keyboardComponent.setScrollButtonsVisible (false);
-    // Poly / mono
-    Style::label (modeLabel, "MODE");
-    addAndMakeVisible (modeLabel);
-    Style::rateButton (polyButton, "POLY");
-    Style::rateButton (monoButton, "MONO");
-    polyButton.onClick = [this] { setMono (false); };
-    monoButton.onClick = [this] { setMono (true); };
-    addAndMakeVisible (polyButton);
-    addAndMakeVisible (monoButton);
-    updateMonoButtons();
-    // Glide
-    glideSlider.setSliderStyle (juce::Slider::LinearVertical);
-    glideSlider.setColour (juce::Slider::trackColourId, Style::grey());
-    glideSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    addAndMakeVisible (glideSlider);
-    Style::label (glideLabel, "GLIDE");
-    addAndMakeVisible (glideLabel);
-    glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
-        p.apvts, ParamIDs::glide, glideSlider);
     // Master volume
     masterVolSlider.setSliderStyle (juce::Slider::LinearVertical);
     masterVolSlider.setColour (juce::Slider::trackColourId, Style::grey());
@@ -86,34 +67,6 @@ AdelieAudioProcessorEditor::AdelieAudioProcessorEditor (AdelieAudioProcessor& p)
 
     setResizable (false, false);
     setSize (editorWidth, editorHeight);
-    startTimer (100);
-}
-
-AdelieAudioProcessorEditor::~AdelieAudioProcessorEditor() {
-    stopTimer();
-    polyButton.onClick = nullptr;
-    monoButton.onClick = nullptr;
-}
-
-void AdelieAudioProcessorEditor::timerCallback() {
-    // one-shot: refresh once the host has finished restoring the state
-    stopTimer();
-    updateMonoButtons();
-    repaint();
-}
-
-void AdelieAudioProcessorEditor::setMono (bool mono) {
-    if (auto* param = processorRef.apvts.getParameter (ParamIDs::mono))
-        param->setValueNotifyingHost (mono ? 1.0f : 0.0f);
-    updateMonoButtons();
-}
-
-void AdelieAudioProcessorEditor::updateMonoButtons() {
-    const bool isMono = processorRef.apvts.getRawParameterValue (ParamIDs::mono)->load() > 0.5f;
-    polyButton.setColour (juce::TextButton::buttonColourId,  !isMono ? Style::activeBtn() : Style::darkBtn());
-    polyButton.setColour (juce::TextButton::textColourOffId, !isMono ? Style::grey() : Style::dimGrey());
-    monoButton.setColour (juce::TextButton::buttonColourId,   isMono ? Style::activeBtn() : Style::darkBtn());
-    monoButton.setColour (juce::TextButton::textColourOffId,  isMono ? Style::grey() : Style::dimGrey());
 }
 
 void AdelieAudioProcessorEditor::paint (juce::Graphics& g) {
@@ -127,22 +80,12 @@ void AdelieAudioProcessorEditor::resized() {
     constexpr int gap = 10;
     auto area = getLocalBounds().reduced (gap);
 
-    // Bottom strip, from the right: logo, volume, glide, mode, then the keyboard
+    // Bottom strip, from the right: logo, volume, then the keyboard
     auto bottom = area.removeFromBottom (90);
     logoBounds = bottom.removeFromRight (70).reduced (4);
     auto volumeArea = bottom.removeFromRight (50);
     masterVolLabel.setBounds (volumeArea.removeFromTop (18));
     masterVolSlider.setBounds (volumeArea);
-    bottom.removeFromRight (6);
-    auto glideArea = bottom.removeFromRight (44);
-    glideLabel.setBounds (glideArea.removeFromTop (18));
-    glideSlider.setBounds (glideArea);
-    bottom.removeFromRight (4);
-    auto modeArea = bottom.removeFromRight (60);
-    modeLabel.setBounds (modeArea.removeFromTop (18));
-    const int modeButtonH = modeArea.getHeight() / 2;
-    polyButton.setBounds (modeArea.removeFromTop (modeButtonH).reduced (1));
-    monoButton.setBounds (modeArea.reduced (1));
     bottom.removeFromRight (gap);
     keyboardComponent.setBounds (bottom);
     keyboardComponent.setKeyWidth ((float) bottom.getWidth() / (float) numWhiteKeys);

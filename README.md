@@ -65,4 +65,4 @@ Built plugin will be found in `adelie/build/Adelie_artefacts/Release`.
 
 Adelie is licensed under the [GPL v3](./LICENSE) license, in compliance with the JUCE open source license.
 
-This project uses the Manrope typeface. Manrope is an open-source font licensed under the SIL Open Font License 1.1.
+This project uses the Inter typeface by Rasmus Andersson. Inter is an open-source font licensed under the SIL Open Font License 1.1 (see [assets/fonts/OFL.txt](./assets/fonts/OFL.txt)).
