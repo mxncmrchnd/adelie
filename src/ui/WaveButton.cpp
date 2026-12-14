@@ -2,6 +2,10 @@
 #include "Style.h"
 
 void WaveButton::drawWavePreview (juce::Graphics& g, juce::Rectangle<float> bounds, int waveType) {
+    g.strokePath (wavePath (bounds, waveType), juce::PathStrokeType (1.5f));
+}
+
+juce::Path WaveButton::wavePath (juce::Rectangle<float> bounds, int waveType) {
     juce::Path path;
     const int steps = juce::jmax (2, (int) bounds.getWidth());
     for (int i = 0; i <= steps; ++i) {
@@ -47,15 +51,19 @@ void WaveButton::drawWavePreview (juce::Graphics& g, juce::Rectangle<float> boun
         if (i == 0) path.startNewSubPath (x, yPos);
         else        path.lineTo (x, yPos);
     }
-    g.strokePath (path, juce::PathStrokeType (1.5f));
+    return path;
 }
 
+// Like a button: selected = accent fill with a dark line; otherwise surface with a muted line, accent outline on hover
 void WaveButton::paint (juce::Graphics& g) {
-    auto bounds = getLocalBounds().toFloat().reduced (2.0f);
-    g.setColour (selected ? Style::activeBtn() : Style::darkBtn());
-    g.fillRoundedRectangle (bounds, 4.0f);
-    g.setColour (selected ? Style::border() : juce::Colour (0xff333333));
-    g.drawRoundedRectangle (bounds, 4.0f, 1.0f);
-    g.setColour (selected ? Style::grey() : Style::dimGrey());
-    drawWavePreview (g, bounds.reduced (4.0f, 5.0f), waveIndex);
+    const auto& c = Style::colours();
+    auto bounds = getLocalBounds().toFloat().reduced (1.5f);
+    g.setColour (selected ? c.accent : c.surface);
+    g.fillRoundedRectangle (bounds, 6.0f);
+    if (!selected) {
+        g.setColour (isMouseOver() ? c.accent : c.border);
+        g.drawRoundedRectangle (bounds, 6.0f, 1.5f);
+    }
+    g.setColour (selected ? c.onAccent : (isMouseOver() ? c.text : c.textMuted));
+    drawWavePreview (g, bounds.reduced (5.0f, 6.0f), waveIndex);
 }

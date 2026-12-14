@@ -23,7 +23,7 @@ namespace
 // FxPage
 FxPage::FxPage (juce::AudioProcessorValueTreeState& state, const char* onID, const juce::String& onTooltip)
     : apvts (state) {
-    addToggle (onID, "ON", onTooltip);
+    addToggle (onID, { "OFF", "ON" }, onTooltip);
 }
 
 FxPage::~FxPage() {
@@ -50,9 +50,9 @@ LabelledChoice& FxPage::addChoice (const char* id, const juce::String& label) {
     return ref;
 }
 
-void FxPage::addToggle (const char* id, const juce::String& text, const juce::String& tooltip) {
-    toggles.push_back (std::make_unique<AttachedToggle> (apvts, id, text));
-    toggles.back()->button.setTooltip (tooltip);
+void FxPage::addToggle (const char* id, juce::StringArray labels, const juce::String& tooltip) {
+    toggles.push_back (std::make_unique<SegmentedControl> (apvts, id, std::move (labels)));
+    toggles.back()->setTooltip (tooltip);
     addAndMakeVisible (*toggles.back());
 }
 
@@ -82,11 +82,13 @@ void FxPage::updateSwitchedCells() {
 
 void FxPage::resized() {
     auto area = getLocalBounds();
-    auto toggleRow = area.removeFromTop (24);
-    const int toggleW = toggleRow.getWidth() / 3;
-    for (auto& toggle : toggles)
-        toggle->setBounds (toggleRow.removeFromLeft (toggleW).reduced (2, 0));
-    area.removeFromTop (6);
+    auto toggleRow = area.removeFromTop (22).reduced (2, 0);
+    const int toggleW = (toggleRow.getWidth() - 12) / 3;
+    for (auto& toggle : toggles) {
+        toggle->setBounds (toggleRow.removeFromLeft (toggleW));
+        toggleRow.removeFromLeft (6);
+    }
+    area.removeFromTop (8);
     // visible cells, 3 per row
     constexpr int columns = 3;
     const int cellW = area.getWidth() / columns;
@@ -125,8 +127,8 @@ EffectsPanel::EffectsPanel (juce::AudioProcessorValueTreeState& state) : apvts (
     pages[2]->addKnob (phaserMix,      "Mix",      percent, fromPercent);
 
     pages[3] = std::make_unique<FxPage> (state, delayOn, "Delay");
-    pages[3]->addToggle (delaySync,     "SYNC",      "Lit: time in note values at the host tempo. Dim: time in ms.");
-    pages[3]->addToggle (delayPingPong, "PING-PONG", "Echoes alternate between left and right");
+    pages[3]->addToggle (delaySync,     { "FREE", "SYNC" }, "Free: time in ms. Sync: time in note values at the host tempo.");
+    pages[3]->addToggle (delayPingPong, { "PING-PONG" },    "Echoes alternate between left and right");
     pages[3]->addChoice (delayRate, "Time");
     pages[3]->showLastCellOnlyWhen (delaySync, true);
     pages[3]->addKnob (delayTime, "Time", millis, plain);
@@ -155,8 +157,8 @@ EffectsPanel::EffectsPanel (juce::AudioProcessorValueTreeState& state) : apvts (
 
     for (int i = 0; i < numEffects; ++i) {
         addChildComponent (*pages[i]);
-        Style::rateButton (selectButtons[i], effectNames[i]);
-        selectButtons[i].setTooltip ("Show this effect. Lit text: the effect is on.");
+        Style::button (selectButtons[i], effectNames[i]);
+        selectButtons[i].setTooltip ("Show this effect. A dot: the effect is on.");
         selectButtons[i].onClick = [this, i] { select (i); };
         addAndMakeVisible (selectButtons[i]);
         apvts.addParameterListener (onIDs[i], this);
@@ -183,40 +185,34 @@ void EffectsPanel::parameterChanged (const juce::String&, float) {
     });
 }
 
-// Selected effect: lighter button. Effect on: light text; off: dim text.
+// Selected effect: accent button (toggle state). Effect on: a dot before its name ("lit" property).
 void EffectsPanel::updateButtons() {
     for (int i = 0; i < numEffects; ++i) {
         const bool isOn = apvts.getRawParameterValue (onIDs[i])->load() > 0.5f;
-        selectButtons[i].setColour (juce::TextButton::buttonColourId, i == selected ? Style::activeBtn() : Style::darkBtn());
-        selectButtons[i].setColour (juce::TextButton::textColourOffId, isOn ? juce::Colours::lightgrey : Style::dimGrey());
+        selectButtons[i].setToggleState (i == selected, juce::dontSendNotification);
+        selectButtons[i].getProperties().set ("lit", isOn);
+        selectButtons[i].repaint();
     }
 }
 
 void EffectsPanel::paint (juce::Graphics& g) {
-    auto bounds = getLocalBounds().toFloat().reduced (1.0f);
-    g.setColour (Style::panelBg());
-    g.fillRoundedRectangle (bounds, 4.0f);
-    g.setColour (Style::border());
-    g.drawRoundedRectangle (bounds, 4.0f, 1.0f);
-    g.setFont (Style::font (12.0f, Style::Weight::bold));
-    g.setColour (Style::grey());
-    g.drawText ("EFFECTS", getLocalBounds().reduced (10, 6).removeFromTop (18), juce::Justification::centredLeft);
+    Style::panel (g, getLocalBounds(), "Effects");
 }
 
 void EffectsPanel::resized() {
-    auto area = getLocalBounds().reduced (8, 6);
-    area.removeFromTop (22); // title
+    auto area = getLocalBounds().reduced (10, 8);
+    area.removeFromTop (Style::panelTitleHeight - 8); // title
     // selector: 4 buttons, then 3
-    const int buttonH = 22;
+    const int buttonH = 24;
     auto row1 = area.removeFromTop (buttonH);
-    area.removeFromTop (2);
+    area.removeFromTop (4);
     auto row2 = area.removeFromTop (buttonH);
     const int buttonW = row1.getWidth() / 4;
     for (int i = 0; i < numEffects; ++i) {
         auto& row = i < 4 ? row1 : row2;
-        selectButtons[i].setBounds (row.removeFromLeft (buttonW).reduced (1, 0));
+        selectButtons[i].setBounds (row.removeFromLeft (buttonW).reduced (2, 0));
     }
-    area.removeFromTop (8);
+    area.removeFromTop (10);
     for (auto& page : pages)
         page->setBounds (area);
 }

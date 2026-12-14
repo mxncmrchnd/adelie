@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ModSlotControl.h"
+#include "Controls.h"
 
 // Parameter IDs of one ADSR envelope
 struct EnvelopeIDs { juce::String attack, decay, sustain, release; };
@@ -26,11 +27,8 @@ class EnvelopeTab : public juce::Component {
         EnvelopeTab (juce::AudioProcessorValueTreeState& state, const EnvelopeIDs& envelopeIDs, int slotSource = -1);
         void resized() override;
     private:
-        using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
         ADSRDisplay display;
         std::vector<std::unique_ptr<ModSlotControl>> slots;
-        juce::Slider attackKnob, decayKnob, sustainKnob, releaseKnob;
-        juce::Label  attackLabel, decayLabel, sustainLabel, releaseLabel;
-        std::unique_ptr<SliderAttachment> attackAttachment, decayAttachment, sustainAttachment, releaseAttachment;
+        LabelledKnob attackKnob, decayKnob, sustainKnob, releaseKnob;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EnvelopeTab)
 };

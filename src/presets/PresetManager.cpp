@@ -10,6 +10,20 @@ namespace
     const juce::Identifier presetNameProperty   { "presetName" };
     const juce::Identifier presetSourceProperty { "presetSource" };
 
+    // Factory presets renamed after a release: { old name, new name }. Append only.
+    const std::pair<const char*, const char*> renamedFactoryPresets[] = {
+        { "Supersaw", "Chords - Supersaw" },
+    };
+
+    // Output settings: not saved in presets, and kept as they are when one is loaded
+    const char* const outputSettings[] = { ParamIDs::masterVol, ParamIDs::outputClip };
+    bool isOutputSetting (const juce::String& id) {
+        for (const auto* setting : outputSettings)
+            if (id == setting)
+                return true;
+        return false;
+    }
+
     const char* sourceName (PresetManager::Source source) {
         switch (source) {
             case PresetManager::Source::factory: return "factory";
@@ -93,26 +107,27 @@ bool PresetManager::loadUser (int index) {
     return xml != nullptr && apply (*xml, preset.name, Source::user);
 }
 
-// Builds a full plugin state from the preset and loads it. The master volume keeps its current value.
+// Builds a full plugin state from the preset and loads it. The output settings keep their current values.
 bool PresetManager::apply (const juce::XmlElement& xml, const juce::String& name, Source source) {
     if (!xml.hasTagName (presetTag))
         return false;
     juce::ValueTree state (processor.apvts.state.getType());
     for (const auto* param : xml.getChildWithTagNameIterator ("PARAM")) {
         const auto id = param->getStringAttribute ("id");
-        if (id.isEmpty() || id == ParamIDs::masterVol)
+        if (id.isEmpty() || isOutputSetting (id))
             continue;
         juce::ValueTree child ("PARAM");
         child.setProperty ("id", id, nullptr);
         child.setProperty ("value", param->getDoubleAttribute ("value"), nullptr);
         state.appendChild (child, nullptr);
     }
-    if (const auto* volume = processor.apvts.getRawParameterValue (ParamIDs::masterVol)) {
-        juce::ValueTree child ("PARAM");
-        child.setProperty ("id", ParamIDs::masterVol, nullptr);
-        child.setProperty ("value", volume->load(), nullptr);
-        state.appendChild (child, nullptr);
-    }
+    for (const auto* id : outputSettings)
+        if (const auto* value = processor.apvts.getRawParameterValue (id)) {
+            juce::ValueTree child ("PARAM");
+            child.setProperty ("id", id, nullptr);
+            child.setProperty ("value", value->load(), nullptr);
+            state.appendChild (child, nullptr);
+        }
     state.setProperty (presetNameProperty,   name, nullptr);
     state.setProperty (presetSourceProperty, sourceName (source), nullptr);
     processor.loadState (state, xml.getIntAttribute ("stateVersion", Params::currentStateVersion));
@@ -133,7 +148,7 @@ bool PresetManager::saveUser (const juce::String& name) {
     const auto state = processor.apvts.copyState();
     for (const auto& child : state) {
         const auto id = child.getProperty ("id").toString();
-        if (!child.hasType ("PARAM") || id.isEmpty() || id == ParamIDs::masterVol)
+        if (!child.hasType ("PARAM") || id.isEmpty() || isOutputSetting (id))
             continue;
         auto* param = xml.createNewChildElement ("PARAM");
         param->setAttribute ("id", id);
@@ -205,6 +220,13 @@ void PresetManager::presetChanged() {
 }
 
 void PresetManager::stateRestored() {
+    // A project saved with a factory preset that was renamed since: show the preset's new name
+    if (getCurrentSource() == Source::factory) {
+        const auto name = getCurrentName();
+        for (const auto& [oldName, newName] : renamedFactoryPresets)
+            if (name == oldName)
+                processor.apvts.state.setProperty (presetNameProperty, newName, nullptr);
+    }
     presetChanged();
 }
 

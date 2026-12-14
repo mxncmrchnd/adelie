@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Controls.h"
 
 // Combined frequency response of the HP and LP filters
 class FilterDisplay : public juce::Component,
@@ -14,24 +15,19 @@ class FilterDisplay : public juce::Component,
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterDisplay)
 };
 
-// One filter (one tab of the Filters panel): on/off, 24 dB, cutoff, resonance, key tracking
+// One filter (one tab of the Filters panel): on/off, slope (12 / 24 dB), cutoff, resonance, key tracking
 class FilterTab : public juce::Component {
     public:
         FilterTab (bool isLowPass, juce::AudioProcessorValueTreeState& state);
         ~FilterTab() override;
         void resized() override;
     private:
-        using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-        using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
         void keepHighPassBelowLowPass();
 
         const bool lowPass;
         juce::AudioProcessorValueTreeState& apvts;
         FilterDisplay display;
-        juce::TextButton enableButton, slopeButton; // slope lit = 24 dB/oct
-        juce::Slider cutoffKnob, resonanceKnob, keytrackKnob;
-        juce::Label  cutoffLabel, resonanceLabel, keytrackLabel;
-        std::unique_ptr<ButtonAttachment> enableAttachment, slopeAttachment;
-        std::unique_ptr<SliderAttachment> cutoffAttachment, resonanceAttachment, keytrackAttachment;
+        SegmentedControl enableSwitch, slopeSwitch;
+        LabelledKnob cutoffKnob, resonanceKnob, keytrackKnob;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterTab)
 };

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Punchy kick, inspired by the 909's: tuned to about 55 Hz on middle C (MIDI 60).
+     A clean sine (no drive) whose pitch drops two octaves in 35 ms (both mod envelope slots on
+     pitch, +12 st each): the fast drop is the hit. Phase reset so every hit starts the same.
+     EQ: low shelf +4 dB at 200 Hz for weight, mid band +4 dB at 3.5 kHz for the attack of the drop.
+     Mono retrigger: a new kick cuts the previous one. -->
+<AdeliePreset name="Drum - Kick Punch" stateVersion="5">
+  <PARAM id="osc1_wave" value="0"/>
+  <PARAM id="osc1_octave" value="-2"/>
+  <PARAM id="osc1_pitch" value="-3"/>
+  <PARAM id="osc1_phase" value="2"/>
+  <PARAM id="mono" value="1"/>
+  <PARAM id="mono_retrigger" value="1"/>
+  <PARAM id="attack" value="0.001"/>
+  <PARAM id="decay" value="0.3"/>
+  <PARAM id="sustain" value="0"/>
+  <PARAM id="release" value="0.25"/>
+  <PARAM id="modenv_attack" value="0.001"/>
+  <PARAM id="modenv_decay" value="0.035"/>
+  <PARAM id="modenv_sustain" value="0"/>
+  <PARAM id="modenv_release" value="0.02"/>
+  <PARAM id="modenv_slot1_dest" value="1"/>
+  <PARAM id="modenv_slot1_amount" value="1"/>
+  <PARAM id="modenv_slot2_dest" value="1"/>
+  <PARAM id="modenv_slot2_amount" value="1"/>
+  <PARAM id="vel_amp" value="0.6"/>
+  <PARAM id="eq_on" value="1"/>
+  <PARAM id="eq_low" value="4"/>
+  <PARAM id="eq_mid" value="4"/>
+  <PARAM id="eq_mid_freq" value="3500"/>
+</AdeliePreset>

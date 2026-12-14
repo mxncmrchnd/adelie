@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Open hi-hat: the closed hat's sound with a long decay and a slightly darker top. -->
+<AdeliePreset name="Drum - Hat Open" stateVersion="5">
+  <PARAM id="osc1_wave" value="3"/>
+  <PARAM id="osc1_octave" value="3"/>
+  <PARAM id="osc1_pitch" value="5"/>
+  <PARAM id="osc1_volume" value="0.3"/>
+  <PARAM id="osc1_phase" value="2"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="3"/>
+  <PARAM id="osc2_octave" value="3"/>
+  <PARAM id="osc2_pitch" value="11"/>
+  <PARAM id="osc2_fine" value="37"/>
+  <PARAM id="osc2_ring" value="1"/>
+  <PARAM id="osc2_volume" value="0.5"/>
+  <PARAM id="osc2_phase" value="2"/>
+  <PARAM id="osc3_enabled" value="1"/>
+  <PARAM id="osc3_wave" value="4"/>
+  <PARAM id="osc3_volume" value="0.7"/>
+  <PARAM id="mono" value="1"/>
+  <PARAM id="mono_retrigger" value="1"/>
+  <PARAM id="attack" value="0.001"/>
+  <PARAM id="decay" value="0.45"/>
+  <PARAM id="sustain" value="0"/>
+  <PARAM id="release" value="0.35"/>
+  <PARAM id="hp_enabled" value="1"/>
+  <PARAM id="hp_cutoff" value="6500"/>
+  <PARAM id="hp_resonance" value="0.1"/>
+  <PARAM id="hp_slope" value="1"/>
+  <PARAM id="lp_enabled" value="1"/>
+  <PARAM id="lp_cutoff" value="13000"/>
+  <PARAM id="vel_amp" value="0.6"/>
+</AdeliePreset>

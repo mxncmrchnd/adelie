@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<AdeliePreset name="Supersaw" stateVersion="4">
+<AdeliePreset name="Chords - Supersaw" stateVersion="4">
   <PARAM id="osc1_wave" value="1"/>
   <PARAM id="osc1_voices" value="8"/>
   <PARAM id="osc1_detune" value="30"/>

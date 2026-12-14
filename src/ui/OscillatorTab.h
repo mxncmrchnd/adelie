@@ -18,7 +18,7 @@ class OscillatorTab : public juce::Component,
         juce::AudioProcessorValueTreeState& apvts;
         const juce::String waveParamID;
         static constexpr int numWaves = 5;
-        AttachedToggle enableToggle;
+        SegmentedControl enableSwitch;
         WaveButton waveButtons[numWaves] = { WaveButton (0), WaveButton (1), WaveButton (2), WaveButton (3), WaveButton (4) };
         // first row
         LabelledKnob volume, octave, semitone, fine, pan, pulseWidth;
@@ -26,7 +26,7 @@ class OscillatorTab : public juce::Component,
         LabelledKnob unison, detune, spread;
         LabelledChoice phase;
         // osc 2 and 3 only
-        std::unique_ptr<AttachedToggle> sync, ring;
-        std::unique_ptr<LabelledKnob>   fm;
+        std::unique_ptr<SegmentedControl> sync, ring;
+        std::unique_ptr<LabelledKnob>     fm;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OscillatorTab)
 };

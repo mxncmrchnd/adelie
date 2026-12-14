@@ -81,17 +81,10 @@ void FilterDisplay::paint (juce::Graphics& g) {
         if (i == 0) response.startNewSubPath (x, y);
         else        response.lineTo (x, y);
     }
-    juce::Path fill = response;
-    fill.lineTo (right, bot);
-    fill.lineTo (left,  bot);
-    fill.closeSubPath();
-    g.setColour (juce::Colour (0x33808080));
-    g.fillPath (fill);
-    g.setColour (Style::grey());
-    g.strokePath (response, juce::PathStrokeType (1.5f));
+    Style::drawCurve (g, response, bounds, bot);
     // Frequency labels
     g.setFont (Style::font (9.0f));
-    g.setColour (Style::dimGrey());
+    g.setColour (Style::colours().textMuted);
     for (float freq : { 100.0f, 1000.0f, 10000.0f }) {
         const int x = (int) freqToX (freq);
         const juce::String text = freq >= 1000.0f ? juce::String ((int) (freq / 1000)) + " kHz"
@@ -102,41 +95,28 @@ void FilterDisplay::paint (juce::Graphics& g) {
 
 // FilterTab
 FilterTab::FilterTab (bool isLowPass, juce::AudioProcessorValueTreeState& state)
-    : lowPass (isLowPass), apvts (state), display (state) {
-    using namespace ParamIDs;
-    addAndMakeVisible (display);
-    Style::toggleButton (enableButton, isLowPass ? "LP ON" : "HP ON");
-    Style::toggleButton (slopeButton, "24 dB");
-    slopeButton.setTooltip ("Slope: 24 dB/oct when lit, 12 dB/oct when dim");
-    addAndMakeVisible (enableButton);
-    addAndMakeVisible (slopeButton);
-    enableAttachment = std::make_unique<ButtonAttachment> (apvts, isLowPass ? lpEnabled : hpEnabled, enableButton);
-    slopeAttachment  = std::make_unique<ButtonAttachment> (apvts, isLowPass ? lpSlope   : hpSlope,   slopeButton);
-
-    Style::knob (cutoffKnob);
-    Style::knob (resonanceKnob);
-    Style::knob (keytrackKnob);
-    Style::label (cutoffLabel, "Cutoff");
-    Style::label (resonanceLabel, "Resonance");
-    Style::label (keytrackLabel, "Key Track");
-    keytrackKnob.setTooltip ("How much the cutoff follows the note (100 %: one octave per octave, centred on middle C)");
-    for (auto* c : std::initializer_list<juce::Component*> { &cutoffKnob, &resonanceKnob, &keytrackKnob,
-                                                             &cutoffLabel, &resonanceLabel, &keytrackLabel })
+    : lowPass (isLowPass), apvts (state), display (state),
+      enableSwitch  (state, isLowPass ? ParamIDs::lpEnabled   : ParamIDs::hpEnabled,   { "OFF", "ON" }),
+      slopeSwitch   (state, isLowPass ? ParamIDs::lpSlope     : ParamIDs::hpSlope),
+      cutoffKnob    (state, isLowPass ? ParamIDs::lpCutoff    : ParamIDs::hpCutoff,    "Cutoff"),
+      resonanceKnob (state, isLowPass ? ParamIDs::lpResonance : ParamIDs::hpResonance, "Resonance"),
+      keytrackKnob  (state, isLowPass ? ParamIDs::lpKeytrack  : ParamIDs::hpKeytrack,  "Key Track") {
+    slopeSwitch.setTooltip ("Slope: 12 or 24 dB per octave");
+    keytrackKnob.slider.setTooltip ("How much the cutoff follows the note (100 %: one octave per octave, centred on middle C)");
+    cutoffKnob.setTextFormat ([] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, v >= 10000.0 ? 1 : 2) + " kHz"
+                                                                 : juce::String (juce::roundToInt (v)) + " Hz"; },
+                              [] (const juce::String& text) { return text.getDoubleValue() * (text.containsIgnoreCase ("k") ? 1000.0 : 1.0); });
+    for (auto* knob : { &resonanceKnob, &keytrackKnob })
+        knob->setTextFormat ([] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; },
+                             [] (const juce::String& text) { return text.getDoubleValue() / 100.0; });
+    for (auto* c : std::initializer_list<juce::Component*> { &display, &enableSwitch, &slopeSwitch,
+                                                             &cutoffKnob, &resonanceKnob, &keytrackKnob })
         addAndMakeVisible (c);
-    cutoffAttachment    = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpCutoff    : hpCutoff,    cutoffKnob);
-    resonanceAttachment = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpResonance : hpResonance, resonanceKnob);
-    keytrackAttachment  = std::make_unique<SliderAttachment> (apvts, isLowPass ? lpKeytrack  : hpKeytrack,  keytrackKnob);
-    // after the attachments, which set their own text functions
-    for (auto* knob : { &resonanceKnob, &keytrackKnob }) {
-        knob->textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
-        knob->valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue() / 100.0; };
-        knob->updateText();
-    }
-    cutoffKnob.onValueChange = [this] { keepHighPassBelowLowPass(); };
+    cutoffKnob.slider.onValueChange = [this] { keepHighPassBelowLowPass(); };
 }
 
 FilterTab::~FilterTab() {
-    cutoffKnob.onValueChange = nullptr;
+    cutoffKnob.slider.onValueChange = nullptr;
 }
 
 // The HP cutoff can't go above the LP cutoff: moving one past the other drags it along
@@ -156,20 +136,16 @@ void FilterTab::keepHighPassBelowLowPass() {
 }
 
 void FilterTab::resized() {
-    auto area = getLocalBounds().reduced (8);
-    display.setBounds (area.removeFromTop (area.getHeight() / 2));
-    area.removeFromTop (6);
-    auto buttons = area.removeFromLeft (80);
-    const int buttonH = juce::jmin (28, buttons.getHeight() / 2);
-    enableButton.setBounds (buttons.removeFromTop (buttonH).reduced (2));
-    slopeButton.setBounds  (buttons.removeFromTop (buttonH).reduced (2));
-    area.removeFromLeft (8);
-    auto place = [] (juce::Rectangle<int> column, juce::Slider& knob, juce::Label& label) {
-        label.setBounds (column.removeFromBottom (16));
-        knob.setBounds (column);
-    };
+    auto area = getLocalBounds().reduced (10, 8);
+    display.setBounds (area.removeFromTop (area.getHeight() * 9 / 20));
+    area.removeFromTop (8);
+    // switches on the left, stacked
+    auto switches = area.removeFromLeft (100).withSizeKeepingCentre (100, 24 * 2 + 10);
+    enableSwitch.setBounds (switches.removeFromTop (24));
+    slopeSwitch.setBounds (switches.removeFromBottom (24));
+    area.removeFromLeft (10);
     const int knobW = area.getWidth() / 3;
-    place (area.removeFromLeft (knobW), cutoffKnob,    cutoffLabel);
-    place (area.removeFromLeft (knobW), resonanceKnob, resonanceLabel);
-    place (area,                        keytrackKnob,  keytrackLabel);
+    cutoffKnob.setBounds (area.removeFromLeft (knobW));
+    resonanceKnob.setBounds (area.removeFromLeft (knobW));
+    keytrackKnob.setBounds (area);
 }

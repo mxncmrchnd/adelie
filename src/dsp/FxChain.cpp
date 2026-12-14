@@ -48,7 +48,7 @@ void FxChain::prepare (double newSampleRate, int maxBlockSize, int numChannels) 
     const juce::dsp::ProcessSpec spec { newSampleRate, (juce::uint32) maxBlock, (juce::uint32) channels };
     chorusFx.prepare (spec);
     phaserFx.prepare (spec);
-    reverbFx.prepare (spec);
+    reverbFx.prepare (newSampleRate);
     compFx.prepare (spec);
     // the delay always runs two lines (ping-pong), even on a mono output
     delayLine.setMaximumDelayInSamples ((int) (Delay::maxSeconds * newSampleRate) + 4);
@@ -104,15 +104,7 @@ void FxChain::updateSettings (const FxParams& p) {
     delayPingPong = p.delayPingPong;
     delayMixSmoothed.setTargetValue (p.delayMix);
 
-    // Reverb: JUCE scales dry by 2 and wet by 3 internally
-    juce::dsp::Reverb::Parameters rp;
-    rp.roomSize   = p.reverbSize;
-    rp.damping    = p.reverbDamping;
-    rp.width      = p.reverbWidth;
-    rp.dryLevel   = (1.0f - p.reverbMix) * 0.5f;
-    rp.wetLevel   = p.reverbMix * 0.4f;
-    rp.freezeMode = 0.0f;
-    reverbFx.setParameters (rp);
+    reverbFx.setParameters (p.reverbSize, p.reverbDamping, p.reverbWidth, p.reverbMix);
 
     // EQ: low shelf at 200 Hz, peak (Q 0.9), high shelf at 5 kHz. Coefficients only when a value changes.
     if (p.eqLowDb != eqLowDb) {
@@ -197,7 +189,7 @@ void FxChain::runEffect (int effect, juce::dsp::AudioBlock<float>& block, int nu
         case chorus: chorusFx.process (context); break;
         case phaser: phaserFx.process (context); break;
         case delay:  processDelay (block); break;
-        case reverb: reverbFx.process (context); break;
+        case reverb: reverbFx.process (block); break;
         case eq:     processEq (block); break;
         default: {
             compFx.process (context);

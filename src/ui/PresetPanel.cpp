@@ -12,12 +12,11 @@ namespace
 }
 
 PresetPanel::PresetPanel (PresetManager& manager) : presets (manager) {
-    Style::rateButton (previousButton, "<");
-    Style::rateButton (nextButton,     ">");
-    Style::rateButton (nameButton,     {});
-    Style::rateButton (initButton,     "INIT");
-    Style::rateButton (saveButton,     "SAVE");
-    nameButton.setColour (juce::TextButton::textColourOffId, Style::grey());
+    Style::button (previousButton, "<");
+    Style::button (nextButton,     ">");
+    Style::button (nameButton,     {});
+    Style::button (initButton,     "INIT");
+    Style::button (saveButton,     "SAVE");
     previousButton.setTooltip ("Previous preset");
     nextButton.setTooltip ("Next preset");
     nameButton.setTooltip ("Choose a preset");
@@ -47,7 +46,7 @@ void PresetPanel::updateName() {
 }
 
 void PresetPanel::paint (juce::Graphics& g) {
-    Style::titledPanel (g, getLocalBounds(), "PRESETS");
+    Style::panel (g, getLocalBounds(), "Presets");
 }
 
 void PresetPanel::resized() {
@@ -55,8 +54,8 @@ void PresetPanel::resized() {
     auto area = getLocalBounds().reduced (10);
     area.removeFromTop (Style::panelTitleHeight - 10);
     auto browseRow = area.removeFromTop (26);
-    previousButton.setBounds (browseRow.removeFromLeft (26));
-    nextButton.setBounds (browseRow.removeFromRight (26));
+    previousButton.setBounds (browseRow.removeFromLeft (28));
+    nextButton.setBounds (browseRow.removeFromRight (28));
     browseRow.reduce (gap, 0);
     nameButton.setBounds (browseRow);
     area.removeFromTop (gap);
@@ -141,6 +140,7 @@ void PresetPanel::openDialog (const juce::String& title, const juce::String& mes
                               const juce::StringArray& buttons, std::optional<juce::String> textField,
                               std::function<void (int, juce::String)> onResult) {
     dialog = std::make_unique<juce::AlertWindow> (title, message, juce::MessageBoxIconType::NoIcon);
+    dialog->setLookAndFeel (&getLookAndFeel()); // it may be added outside the editor (host wrapper)
     if (textField.has_value())
         dialog->addTextEditor ("text", *textField);
     for (int i = 0; i < buttons.size(); ++i)

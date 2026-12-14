@@ -9,6 +9,8 @@ namespace
     constexpr int voicingVersion      = 4; // phase 4: voice management
     constexpr int effectsVersion      = 5; // phase 5: effects
     constexpr int arpVersion          = 6; // phase 7: arpeggiator
+    constexpr int analogVersion       = 7; // phase 8: oversampling, filter drive, drift
+    constexpr int outputVersion       = 8; // output soft clipper
 
     juce::NormalisableRange<float> logRange (float min, float max) // even steps per octave on the knob
     {
@@ -94,7 +96,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
     // Depth (0..1) scales the amounts of the LFO's slots; lfoPitch_depth was 0..12 semitones
     // before state version 4 (converted in migrateState).
     const juce::StringArray lfoWaves { "Sine", "Saw", "Square", "Triangle", "S&H" };
-    const juce::StringArray lfoRates { "1/1", "1/2", "1/4", "1/8", "1/16" };
+    // Note values (1/4 = one beat). Only the names changed from the first version ("1/1"..."1/16", in beats):
+    // the indices, which are what is saved, are the same.
+    const juce::StringArray lfoRates { "1/4", "1/8", "1/16", "1/32", "1/64" };
     for (int i = 0; i < Params::numLfos; ++i) {
         const juce::String name = "LFO " + juce::String (i + 1) + " ";
         params.push_back (std::make_unique<juce::AudioParameterChoice> (
@@ -248,6 +252,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout Params::createLayout()
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         pid (arpGate, arpVersion), "Arp Gate", juce::NormalisableRange<float> (0.05f, 1.0f, 0.01f), 0.5f));
     params.push_back (std::make_unique<juce::AudioParameterBool> (pid (arpLatch, arpVersion), "Arp Latch", false));
+
+    // Analog touches and oversampling (phase 8). Defaults keep the earlier sound.
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (filterDrive, analogVersion), "Filter Drive", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        pid (drift, analogVersion), "Drift", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        pid (oversampling, analogVersion), "Oversampling", juce::StringArray { "Off", "2x", "4x" }, 0));
+
+    // Output soft clipper: off by default (older projects sound the same)
+    params.push_back (std::make_unique<juce::AudioParameterBool> (pid (outputClip, outputVersion), "Output Soft Clip", false));
     return { params.begin(), params.end() };
 }
 
@@ -310,6 +325,7 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
     mono      = lookup (state, ParamIDs::mono);
     glide     = lookup (state, ParamIDs::glide);
     masterVol = lookup (state, ParamIDs::masterVol);
+    outputClip = lookup (state, ParamIDs::outputClip);
     polyphony     = lookup (state, ParamIDs::polyphony);
     voiceSteal    = lookup (state, ParamIDs::voiceSteal);
     monoPriority  = lookup (state, ParamIDs::monoPriority);
@@ -325,4 +341,7 @@ ParameterRefs::ParameterRefs (juce::AudioProcessorValueTreeState& state)
            get (eqOn), get (eqLow), get (eqMid), get (eqMidFreq), get (eqHigh),
            get (compOn), get (compThreshold), get (compRatio), get (compAttack), get (compRelease), get (compMakeup) };
     arp = { get (arpOn), get (arpMode), get (arpOctaves), get (arpRate), get (arpGate), get (arpLatch) };
+    filterDrive  = get (ParamIDs::filterDrive);
+    drift        = get (ParamIDs::drift);
+    oversampling = get (ParamIDs::oversampling);
 }

@@ -1,22 +1,28 @@
 #include "VoiceTab.h"
 #include "Parameters.h"
 
+namespace
+{
+    constexpr float dimmedAlpha = 0.4f;
+
+    // a label above a 24 px switch, centred in the cell
+    void placeSwitch (juce::Rectangle<int> cell, juce::Label& label, SegmentedControl& control, int maxWidth) {
+        cell = cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), maxWidth), 17 + 4 + 24);
+        label.setBounds (cell.removeFromTop (17));
+        cell.removeFromTop (4);
+        control.setBounds (cell);
+    }
+}
+
 VoiceTab::VoiceTab (juce::AudioProcessorValueTreeState& state)
-    : apvts (state),
+    : modeSwitch      (state, ParamIDs::mono,          { "POLY", "MONO" }),
       polyphonyKnob   (state, ParamIDs::polyphony,     "Voices"),
       glideKnob       (state, ParamIDs::glide,         "Time"),
       stealChoice     (state, ParamIDs::voiceSteal,    "Steal"),
       priorityChoice  (state, ParamIDs::monoPriority,  "Priority"),
-      glideChoice     (state, ParamIDs::glideMode,     "Mode"),
-      retriggerToggle (state, ParamIDs::monoRetrigger, "RETRIG") {
-    // Mode buttons (group titles)
-    Style::rateButton (polyButton, "POLY");
-    Style::rateButton (monoButton, "MONO");
-    polyButton.setTooltip ("Polyphonic mode");
-    monoButton.setTooltip ("Monophonic mode");
-    polyButton.onClick = [this] { setMono (false); };
-    monoButton.onClick = [this] { setMono (true); };
-
+      retriggerSwitch (state, ParamIDs::monoRetrigger, { "LEGATO", "RETRIG" }),
+      glideModeSwitch (state, ParamIDs::glideMode,     { "LEGATO", "ALWAYS" }) {
+    modeSwitch.setTooltip ("Polyphonic or monophonic");
     polyphonyKnob.setTextFormat ([] (double v) { return juce::String (juce::roundToInt (v)); },
                                  [] (const juce::String& text) { return text.getDoubleValue(); });
     polyphonyKnob.slider.setTooltip ("Maximum number of notes sounding at once in poly mode");
@@ -24,92 +30,74 @@ VoiceTab::VoiceTab (juce::AudioProcessorValueTreeState& state)
                                                               : juce::String (juce::roundToInt (v * 1000.0)) + " ms"; },
                              [] (const juce::String& text) { return text.getDoubleValue() / 1000.0; });
     glideKnob.slider.setTooltip ("Glide time (0 = off)");
-    stealChoice.box.setTooltip ("When all voices are busy, the note to cut: oldest, quietest or lowest. "
+    stealChoice.box.setTooltip ("Poly: when all voices are busy, the note to cut: oldest, quietest or lowest. "
                                 "Notes already released are cut first.");
     priorityChoice.box.setTooltip ("Mono: which held key sounds (last pressed, lowest or highest)");
-    retriggerToggle.button.setTooltip ("Mono. Lit: each new key restarts the envelopes. "
-                                       "Dim: legato, overlapping keys only change the pitch.");
-    glideChoice.box.setTooltip ("Legato: glide only between overlapping notes in mono. "
+    retriggerSwitch.setTooltip ("Mono. Legato: overlapping keys only change the pitch. "
+                                "Retrig: each new key restarts the envelopes.");
+    glideModeSwitch.setTooltip ("Legato: glide only between overlapping notes in mono. "
                                 "Always: every note glides from the last one, in mono and poly.");
-    Style::label (glideTitle, "GLIDE");
-    for (auto* c : std::initializer_list<juce::Component*> { &polyButton, &monoButton, &polyphonyKnob, &glideKnob,
-                                                             &stealChoice, &priorityChoice, &glideChoice,
-                                                             &retriggerToggle, &glideTitle })
+    Style::label (retriggerLabel, "Keys");
+    Style::label (glideModeLabel, "Mode");
+    Style::groupTitle (voicesTitle, "Voices");
+    Style::groupTitle (glideTitle,  "Glide");
+    voicesTitle.setJustificationType (juce::Justification::centredLeft);
+    glideTitle.setJustificationType (juce::Justification::centredLeft);
+    for (auto* c : std::initializer_list<juce::Component*> { &modeSwitch, &polyphonyKnob, &glideKnob,
+                                                             &stealChoice, &priorityChoice, &retriggerSwitch,
+                                                             &glideModeSwitch, &retriggerLabel, &glideModeLabel,
+                                                             &voicesTitle, &glideTitle })
         addAndMakeVisible (c);
-    apvts.addParameterListener (ParamIDs::mono, this);
-    updateModeButtons();
+    // called on the message thread, also for host automation and preset loads
+    modeSwitch.onChange = [this] (int index) { updateRows (index == 1); };
+    updateRows (modeSwitch.getSelectedIndex() == 1);
 }
 
-VoiceTab::~VoiceTab() {
-    apvts.removeParameterListener (ParamIDs::mono, this);
-    polyButton.onClick = nullptr;
-    monoButton.onClick = nullptr;
-}
-
-void VoiceTab::setMono (bool mono) {
-    if (auto* param = apvts.getParameter (ParamIDs::mono))
-        param->setValueNotifyingHost (mono ? 1.0f : 0.0f);
-    updateModeButtons();
-}
-
-void VoiceTab::parameterChanged (const juce::String&, float) {
-    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<VoiceTab> (this)] {
-        if (safe != nullptr)
-            safe->updateModeButtons();
-    });
-}
-
-void VoiceTab::updateModeButtons() {
-    const bool isMono = apvts.getRawParameterValue (ParamIDs::mono)->load() > 0.5f;
-    polyButton.setColour (juce::TextButton::buttonColourId,  !isMono ? Style::activeBtn() : Style::darkBtn());
-    polyButton.setColour (juce::TextButton::textColourOffId, !isMono ? juce::Colours::lightgrey : Style::dimGrey());
-    monoButton.setColour (juce::TextButton::buttonColourId,   isMono ? Style::activeBtn() : Style::darkBtn());
-    monoButton.setColour (juce::TextButton::textColourOffId,  isMono ? juce::Colours::lightgrey : Style::dimGrey());
-    repaint();
+void VoiceTab::updateRows (bool isMono) {
+    for (auto* c : std::initializer_list<juce::Component*> { &polyphonyKnob, &stealChoice })
+        c->setAlpha (isMono ? dimmedAlpha : 1.0f);
+    for (auto* c : std::initializer_list<juce::Component*> { &priorityChoice, &retriggerSwitch, &retriggerLabel })
+        c->setAlpha (isMono ? 1.0f : dimmedAlpha);
 }
 
 void VoiceTab::paint (juce::Graphics& g) {
-    // one box per group; the active mode's box is outlined brighter
-    const bool isMono = apvts.getRawParameterValue (ParamIDs::mono)->load() > 0.5f;
-    auto drawBox = [&g] (juce::Rectangle<int> area, bool active) {
-        g.setColour (active ? Style::grey() : Style::border());
-        g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 6.0f, 1.0f);
-    };
-    drawBox (polyArea, !isMono);
-    drawBox (monoArea, isMono);
-    drawBox (glideArea, false);
+    Style::groupBox (g, voicesArea);
+    Style::groupBox (g, glideArea);
 }
 
 void VoiceTab::resized() {
-    auto area = getLocalBounds().reduced (8);
-    const int gap = 8;
-    const int groupW = (area.getWidth() - 2 * gap) / 3;
-    polyArea  = area.removeFromLeft (groupW);
-    area.removeFromLeft (gap);
-    monoArea  = area.removeFromLeft (groupW);
+    auto area = getLocalBounds().reduced (10, 8);
+    constexpr int gap = 8;
+    voicesArea = area.removeFromLeft ((area.getWidth() - gap) * 62 / 100);
     area.removeFromLeft (gap);
     glideArea = area;
 
-    auto inner = [] (juce::Rectangle<int> group) { return group.reduced (8); };
-    // Poly: mode button, voice count knob, steal policy
-    auto poly = inner (polyArea);
-    polyButton.setBounds (poly.removeFromTop (24));
-    poly.removeFromTop (6);
-    stealChoice.setBounds (poly.removeFromBottom (44));
-    poly.removeFromBottom (6);
-    polyphonyKnob.setBounds (poly);
-    // Mono: mode button, priority, legato / retrigger
-    auto mono = inner (monoArea);
-    monoButton.setBounds (mono.removeFromTop (24));
-    mono.removeFromTop (10);
-    priorityChoice.setBounds (mono.removeFromTop (44));
-    mono.removeFromTop (12);
-    retriggerToggle.setBounds (mono.removeFromTop (28).reduced (8, 0));
-    // Glide: title, time knob, mode
-    auto glide = inner (glideArea);
+    // Voices: title and POLY | MONO on the header row, then the poly row and the mono row
+    auto voices = voicesArea.reduced (12, 10);
+    auto header = voices.removeFromTop (24);
+    voicesTitle.setBounds (header.removeFromLeft (80));
+    modeSwitch.setBounds (header.removeFromRight (140));
+    voices.removeFromTop (6);
+    const int rowH = voices.getHeight() / 2;
+    auto polyRow = voices.removeFromTop (rowH);
+    auto monoRow = voices;
+    const int colW = polyRow.getWidth() / 2;
+    auto choiceCell = [] (juce::Rectangle<int> cell) {
+        return cell.withSizeKeepingCentre (juce::jmin (cell.getWidth() - 8, 130), LabelledChoice::preferredHeight);
+    };
+    polyphonyKnob.setBounds (polyRow.removeFromLeft (colW));
+    stealChoice.setBounds (choiceCell (polyRow));
+    priorityChoice.setBounds (choiceCell (monoRow.removeFromLeft (colW)));
+    placeSwitch (monoRow, retriggerLabel, retriggerSwitch, 140);
+
+    // Glide: title, then the time knob and the mode switch spread over the height
+    auto glide = glideArea.reduced (12, 10);
     glideTitle.setBounds (glide.removeFromTop (24));
     glide.removeFromTop (6);
-    glideChoice.setBounds (glide.removeFromBottom (44));
-    glide.removeFromBottom (6);
-    glideKnob.setBounds (glide);
+    const int knobH = LabelledKnob::preferredHeight, switchH = 17 + 4 + 24;
+    const int space = juce::jmax (0, (glide.getHeight() - knobH - switchH) / 3);
+    glide.removeFromTop (space);
+    glideKnob.setBounds (glide.removeFromTop (knobH));
+    glide.removeFromTop (space);
+    placeSwitch (glide.removeFromTop (switchH), glideModeLabel, glideModeSwitch, 150);
 }

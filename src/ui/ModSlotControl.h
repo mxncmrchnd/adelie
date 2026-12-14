@@ -8,7 +8,7 @@
 class ModSlotControl : public juce::Component {
     public:
         ModSlotControl (juce::AudioProcessorValueTreeState& state, int slotIndex, const juce::String& title) {
-            Style::label (titleLabel, title);
+            Style::groupTitle (titleLabel, title);
             titleLabel.setJustificationType (juce::Justification::centredLeft);
             addAndMakeVisible (titleLabel);
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (ParamIDs::slotDest (slotIndex))))

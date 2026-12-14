@@ -75,6 +75,7 @@ namespace ParamIDs
     inline constexpr const char* monoRetrigger = "mono_retrigger"; // off = legato
     inline constexpr const char* glideMode     = "glide_mode";     // choices: GlideMode
     inline constexpr const char* masterVol = "master_vol";
+    inline constexpr const char* outputClip = "output_clip"; // soft clipper after the master volume
     // Effects, in chain order
     inline constexpr const char* distOn         = "dist_on";
     inline constexpr const char* distDrive      = "dist_drive";
@@ -119,6 +120,10 @@ namespace ParamIDs
     inline constexpr const char* arpRate    = "arp_rate";    // choices: Arpeggiator::rateInBeats
     inline constexpr const char* arpGate    = "arp_gate";    // fraction of a step, 100 % = tied
     inline constexpr const char* arpLatch   = "arp_latch";
+    // Analog touches and quality
+    inline constexpr const char* filterDrive  = "filter_drive";  // saturation before the filters, 0..1
+    inline constexpr const char* drift        = "drift";         // random pitch / cutoff wander per voice, 0..1
+    inline constexpr const char* oversampling = "oversampling";  // choices: Off, 2x, 4x
 }
 
 namespace Params
@@ -129,8 +134,14 @@ namespace Params
     // and add the conversion to AdelieAudioProcessor::migrateState.
     // 1 = Adelie 1.0.0 (no version attribute), 2 = per-voice filter with resonance/slope,
     // 3 = oscillator extras (octave, fine, pulse width, pan, phase, sync/FM/ring),
-    // 4 = modulation engine (LFO depths become slot amounts, lfoPitch_depth range 0..12 -> 0..1).
-    constexpr int currentStateVersion = 4;
+    // 4 = modulation engine (LFO depths become slot amounts, lfoPitch_depth range 0..12 -> 0..1),
+    // 5 = louder voices (voiceLevel 0.15 -> 0.5): projects get their master volume lowered to match.
+    constexpr int currentStateVersion = 5;
+
+    // Output level of one voice at full velocity, before the oscillator volumes and the master volume.
+    // Was 0.15 before state version 5 (too quiet: about -18 dBFS in a DAW with the master at full).
+    constexpr float voiceLevel    = 0.5f;
+    constexpr float oldVoiceLevel = 0.15f;
     constexpr int numLfos = 2;
     inline constexpr const char* stateVersionProperty = "stateVersion";
 
@@ -158,7 +169,7 @@ struct ParameterRefs
     Slot  slot[ModSlots::count];
     Filter lowPass, highPass;
     Value velocityToAmp, bendRange;
-    Value mono, glide, masterVol;
+    Value mono, glide, masterVol, outputClip;
     Value polyphony, voiceSteal, monoPriority, monoRetrigger, glideMode;
     struct Effects {
         Value distOn, distDrive, distTone, distMix;
@@ -170,4 +181,5 @@ struct ParameterRefs
         Value compOn, compThreshold, compRatio, compAttack, compRelease, compMakeup;
     } fx;
     struct Arp { Value on, mode, octaves, rate, gate, latch; } arp;
+    Value filterDrive, drift, oversampling;
 };

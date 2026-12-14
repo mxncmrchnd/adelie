@@ -40,13 +40,6 @@ juce_add_plugin(Adelie
     FORMATS ${ADELIE_FORMATS}
     PRODUCT_NAME "Adelie")
 
-if(WIN32)
-    set_target_properties(Adelie PROPERTIES
-        JUCE_VST3_CAN_RESIZE_HOST_WINDOW FALSE
-        JUCE_WIN_PER_MONITOR_DPI_AWARE FALSE
-    )
-endif()
-
 # Factory presets: every XML file in presets/factory, embedded in the plugin (listed in file name order).
 # CONFIGURE_DEPENDS: adding or removing a preset file is picked up at the next build.
 file(GLOB ADELIE_FACTORY_PRESETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/presets/factory/*.xml)
@@ -71,22 +64,28 @@ target_sources(Adelie
         src/Parameters.cpp
         src/dsp/AdelieSynth.cpp
         src/dsp/Arpeggiator.cpp
+        src/dsp/FdnReverb.cpp
         src/dsp/FxChain.cpp
         src/dsp/ModMatrix.cpp
         src/dsp/Oscillator.cpp
         src/dsp/SynthVoice.cpp
         src/dsp/VoiceFilter.cpp
         src/presets/PresetManager.cpp
+        src/ui/AdelieLookAndFeel.cpp
+        src/ui/AnalogTab.cpp
         src/ui/ArpTab.cpp
+        src/ui/Controls.cpp
         src/ui/EffectsPanel.cpp
         src/ui/EnvelopeTab.cpp
         src/ui/FilterTab.cpp
         src/ui/LfoTab.cpp
+        src/ui/MainView.cpp
         src/ui/MidiTab.cpp
         src/ui/OscillatorTab.cpp
         src/ui/PresetPanel.cpp
         src/ui/ScopePanel.cpp
         src/ui/Style.cpp
+        src/ui/Theme.cpp
         src/ui/VoiceTab.cpp
         src/ui/WaveButton.cpp)
 
@@ -95,7 +94,6 @@ target_include_directories(Adelie PRIVATE src)
 
 target_compile_definitions(Adelie
     PRIVATE
-        JUCE_WIN_PER_MONITOR_DPI_AWARE=0
         JUCE_DIRECT2D=0
     PUBLIC
         JUCE_WEB_BROWSER=0

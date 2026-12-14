@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Airy glass pad: triangle, a sine an octave up with a little FM from osc 1, a breath of noise,
+     band-limited, slowly panned by LFO 1; long reverb and a soft ping-pong delay (1/4 dotted). -->
+<AdeliePreset name="Pad - Glass Air" stateVersion="5">
+  <PARAM id="osc1_wave" value="2"/>
+  <PARAM id="osc1_volume" value="0.8"/>
+  <PARAM id="osc2_enabled" value="1"/>
+  <PARAM id="osc2_wave" value="0"/>
+  <PARAM id="osc2_octave" value="1"/>
+  <PARAM id="osc2_fm" value="0.15"/>
+  <PARAM id="osc2_volume" value="0.6"/>
+  <PARAM id="osc3_enabled" value="1"/>
+  <PARAM id="osc3_wave" value="4"/>
+  <PARAM id="osc3_volume" value="0.08"/>
+  <PARAM id="attack" value="1.2"/>
+  <PARAM id="decay" value="2"/>
+  <PARAM id="sustain" value="0.8"/>
+  <PARAM id="release" value="2.5"/>
+  <PARAM id="hp_enabled" value="1"/>
+  <PARAM id="hp_cutoff" value="250"/>
+  <PARAM id="lp_enabled" value="1"/>
+  <PARAM id="lp_cutoff" value="6000"/>
+  <PARAM id="lfoAmp_sync" value="0"/>
+  <PARAM id="lfoAmp_hz" value="0.1"/>
+  <PARAM id="lfoAmp_slot1_dest" value="16"/>
+  <PARAM id="lfoAmp_slot1_amount" value="0.3"/>
+  <PARAM id="drift" value="0.25"/>
+  <PARAM id="delay_on" value="1"/>
+  <PARAM id="delay_rate" value="9"/>
+  <PARAM id="delay_feedback" value="0.35"/>
+  <PARAM id="delay_pingpong" value="1"/>
+  <PARAM id="delay_mix" value="0.15"/>
+  <PARAM id="reverb_on" value="1"/>
+  <PARAM id="reverb_size" value="0.9"/>
+  <PARAM id="reverb_damping" value="0.3"/>
+  <PARAM id="reverb_mix" value="0.45"/>
+</AdeliePreset>

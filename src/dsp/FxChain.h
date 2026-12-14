@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_dsp/juce_dsp.h>
+#include "dsp/FdnReverb.h"
 
 // Effect settings, read from the parameters once per block
 struct FxParams
@@ -75,10 +76,10 @@ class FxChain {
         juce::SmoothedValue<float> distGain, distMixSmoothed;
         float  distToneCoeff = 0.0f;
         float  distToneState[2] = {};
-        // Chorus, phaser, reverb, compressor: JUCE's
+        // Chorus, phaser, compressor: JUCE's. Reverb: our own (FdnReverb).
         juce::dsp::Chorus<float>     chorusFx;
         juce::dsp::Phaser<float>     phaserFx;
-        juce::dsp::Reverb            reverbFx;
+        FdnReverb                    reverbFx;
         juce::dsp::Compressor<float> compFx;
         juce::SmoothedValue<float>   compMakeup;
         // Delay

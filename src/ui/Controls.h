@@ -2,15 +2,40 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Style.h"
 
-// A rotary knob with its label underneath, attached to one parameter
+// Rotary knob: vertical drag, about 150 px for the full range, Shift for fine (x10).
+// Double-click returns to the default (set by Style::resetOnDoubleClick).
+class Knob : public juce::Slider {
+    public:
+        Knob() { Style::knob (*this); }
+        void mouseDown (const juce::MouseEvent& e) override {
+            juce::Slider::mouseDown (e); // starts the gesture
+            lastDragY = e.position.y;
+            dragProportion = valueToProportionOfLength (getValue());
+        }
+        void mouseDrag (const juce::MouseEvent& e) override {
+            if (!isEnabled() || e.mods.isPopupMenu())
+                return;
+            const double pixelsForFullRange = e.mods.isShiftDown() ? 1500.0 : 150.0;
+            dragProportion = juce::jlimit (0.0, 1.0, dragProportion + (double) (lastDragY - e.position.y) / pixelsForFullRange);
+            lastDragY = e.position.y;
+            setValue (proportionOfLengthToValue (dragProportion), juce::sendNotificationSync);
+        }
+    private:
+        float  lastDragY = 0.0f;
+        double dragProportion = 0.0;
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Knob)
+};
+
+// A knob with its label above and its value below, attached to one parameter.
+// The knob is always Style::knobSize, centred in the component (smaller only if the component is too short).
 class LabelledKnob : public juce::Component {
     public:
         LabelledKnob (juce::AudioProcessorValueTreeState& state, const juce::String& paramID, const juce::String& labelText) {
-            Style::knob (slider);
             Style::label (label, labelText);
             addAndMakeVisible (slider);
             addAndMakeVisible (label);
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, paramID, slider);
+            Style::resetOnDoubleClick (slider, state.getParameter (paramID));
         }
         // Custom value text. Call after construction (the attachment sets its own text functions).
         void setTextFormat (std::function<juce::String (double)> toText,
@@ -21,18 +46,21 @@ class LabelledKnob : public juce::Component {
             slider.updateText();
         }
         void resized() override {
-            auto area = getLocalBounds();
-            label.setBounds (area.removeFromBottom (16));
-            slider.setBounds (area);
+            auto area = getLocalBounds().withSizeKeepingCentre (getWidth(), juce::jmin (getHeight(), preferredHeight));
+            label.setBounds (area.removeFromTop (labelHeight));
+            area.removeFromTop (labelGap);
+            slider.setBounds (area); // full width for the value text; the knob is drawn at the height left
         }
-        juce::Slider slider;
-        juce::Label  label;
+        static constexpr int labelHeight = 17, labelGap = 2;
+        static constexpr int preferredHeight = labelHeight + labelGap + Style::knobSize + Style::knobValueHeight;
+        Knob        slider;
+        juce::Label label;
     private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LabelledKnob)
 };
 
-// A dropdown with its label underneath, attached to a choice parameter (items come from the parameter)
+// A dropdown with its label above, attached to a choice parameter (items come from the parameter)
 class LabelledChoice : public juce::Component {
     public:
         LabelledChoice (juce::AudioProcessorValueTreeState& state, const juce::String& paramID, const juce::String& labelText) {
@@ -46,9 +74,10 @@ class LabelledChoice : public juce::Component {
         }
         void resized() override {
             auto area = getLocalBounds();
-            label.setBounds (area.removeFromBottom (16));
+            label.setBounds (area.removeFromTop (16));
             box.setBounds (area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 24)));
         }
+        static constexpr int preferredHeight = 44;
         juce::ComboBox box;
         juce::Label    label;
     private:
@@ -56,17 +85,48 @@ class LabelledChoice : public juce::Component {
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LabelledChoice)
 };
 
-// An on/off button attached to a bool parameter
-class AttachedToggle : public juce::Component {
+// A short explanation in the muted colour, wrapped over as many lines as fit
+class Caption : public juce::Component {
     public:
-        AttachedToggle (juce::AudioProcessorValueTreeState& state, const juce::String& paramID, const juce::String& text) {
-            Style::toggleButton (button, text);
-            addAndMakeVisible (button);
-            attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, paramID, button);
+        explicit Caption (juce::String captionText = {}) : text (std::move (captionText)) {
+            setInterceptsMouseClicks (false, false);
         }
-        void resized() override { button.setBounds (getLocalBounds()); }
-        juce::TextButton button;
+        void paint (juce::Graphics& g) override {
+            g.setColour (Style::colours().textMuted);
+            g.setFont (Style::font (fontSize));
+            g.drawFittedText (text, getLocalBounds(), juce::Justification::centredTop,
+                              juce::jmax (1, (int) ((float) getHeight() / lineHeight)), 1.0f);
+        }
+        static constexpr float fontSize = 12.0f, lineHeight = 15.0f;
     private:
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AttachedToggle)
+        juce::String text;
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Caption)
+};
+
+// Pill-shaped segmented control attached to a bool or choice parameter.
+// - Bool with one label: a single segment, lit (accent) when on; a click toggles it.
+// - Bool with two labels: off / on segments.
+// - Choice: one segment per choice (labels from the parameter, or given).
+class SegmentedControl : public juce::Component,
+                         public juce::SettableTooltipClient {
+    public:
+        SegmentedControl (juce::AudioProcessorValueTreeState& state, const juce::String& paramID,
+                          juce::StringArray segmentLabels = {});
+        void paint (juce::Graphics& g) override;
+        void mouseDown (const juce::MouseEvent& e) override;
+        void mouseMove (const juce::MouseEvent& e) override;
+        void mouseExit (const juce::MouseEvent&) override;
+        int  getSelectedIndex() const { return selected; }
+        std::function<void (int)> onChange; // after the parameter changed (index)
+
+    private:
+        int  segmentAt (juce::Point<float> position) const;
+        bool isSingleToggle() const { return labels.size() == 1; }
+
+        juce::RangedAudioParameter* parameter = nullptr;
+        juce::StringArray labels;
+        std::unique_ptr<juce::ParameterAttachment> attachment;
+        int selected = 0;   // segment index (single toggle: 1 = on)
+        int hovered  = -1;
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SegmentedControl)
 };

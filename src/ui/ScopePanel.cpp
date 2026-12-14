@@ -49,11 +49,11 @@ int ScopePanel::findTrigger (int windowSize) const {
 }
 
 void ScopePanel::paint (juce::Graphics& g) {
-    Style::titledPanel (g, getLocalBounds(), "SCOPE");
+    Style::panel (g, getLocalBounds(), "Scope");
     const auto area = displayArea.toFloat();
     Style::displayBox (g, area);
     const auto inner = area.reduced (4.0f);
-    g.setColour (Style::border());
+    g.setColour (Style::colours().border);
     g.drawHorizontalLine (juce::roundToInt (inner.getCentreY()), inner.getX(), inner.getRight());
 
     const int windowSize = juce::jlimit (64, historySize / 3,
@@ -70,6 +70,7 @@ void ScopePanel::paint (juce::Graphics& g) {
         else
             trace.lineTo (x, y);
     }
-    g.setColour (Style::grey());
+    // the trace in the accent colour, no gradient under it (a waveform, not a curve display)
+    g.setColour (Style::colours().accent);
     g.strokePath (trace, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved));
 }

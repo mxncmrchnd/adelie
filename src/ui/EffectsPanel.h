@@ -14,7 +14,8 @@ class FxPage : public juce::Component,
                                  std::function<juce::String (double)> toText,
                                  std::function<double (const juce::String&)> fromText);
         LabelledChoice& addChoice (const char* id, const juce::String& label);
-        void addToggle (const char* id, const juce::String& text, const juce::String& tooltip);
+        // a switch in the top row; labels as for SegmentedControl (one label: a single on/off segment)
+        void addToggle (const char* id, juce::StringArray labels, const juce::String& tooltip);
         // the last added cell is shown only while the switch parameter is `whenOn`
         void showLastCellOnlyWhen (const char* switchID, bool whenOn);
         void resized() override;
@@ -24,14 +25,14 @@ class FxPage : public juce::Component,
 
         juce::AudioProcessorValueTreeState& apvts;
         juce::String switchParamID;
-        std::vector<std::unique_ptr<AttachedToggle>> toggles;
+        std::vector<std::unique_ptr<SegmentedControl>> toggles;
         std::vector<std::unique_ptr<juce::Component>> cells;
         std::vector<std::pair<juce::Component*, bool>> switchedCells;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FxPage)
 };
 
-// Effects panel (bottom right): one button per effect, lit when the effect is on;
-// clicking one shows its page
+// Effects panel (bottom right): one button per effect (a dot when the effect is on);
+// clicking one shows its page, and that button stays highlighted
 class EffectsPanel : public juce::Component,
                      private juce::AudioProcessorValueTreeState::Listener {
     public:

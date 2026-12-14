@@ -1,54 +1,22 @@
 #pragma once
 #include "PluginProcessor.h"
-#include <juce_audio_utils/juce_audio_utils.h>
-#include "ui/OscillatorTab.h"
-#include "ui/EnvelopeTab.h"
-#include "ui/LfoTab.h"
-#include "ui/MidiTab.h"
-#include "ui/FilterTab.h"
-#include "ui/VoiceTab.h"
-#include "ui/ArpTab.h"
-#include "ui/EffectsPanel.h"
-#include "ui/ScopePanel.h"
-#include "ui/PresetPanel.h"
+#include "ui/AdelieLookAndFeel.h"
+#include "ui/MainView.h"
 
-// On-screen keyboard without note names
-class NoTextKeyboard : public juce::MidiKeyboardComponent {
-    public:
-        using juce::MidiKeyboardComponent::MidiKeyboardComponent;
-        juce::String getWhiteNoteText (int) override { return {}; }
-};
-
-// Main window: 4 panels (oscillators, filters + voice, modulators, effects + scope + presets)
-// above a strip with the keyboard, master volume and logo.
+// Main window. The content (MainView) is laid out at its design size, 1100 x 720, and scaled to the
+// window: resizable with a fixed aspect ratio, 880 x 576 by default, the size saved with the project.
 class AdelieAudioProcessorEditor final : public juce::AudioProcessorEditor {
     public:
         explicit AdelieAudioProcessorEditor (AdelieAudioProcessor&);
+        ~AdelieAudioProcessorEditor() override;
         void paint (juce::Graphics&) override;
         void resized() override;
     private:
-        // Tab contents (declared before the tabbed components that show them)
-        OscillatorTab osc1Tab, osc2Tab, osc3Tab;
-        FilterTab     hpTab, lpTab;
-        VoiceTab      voiceTab;
-        ArpTab        arpTab;
-        EnvelopeTab   ampEnvTab, modEnvTab;
-        LfoTab        lfo1Tab, lfo2Tab;
-        MidiTab       midiTab;
-        // Panels
-        juce::TabbedComponent oscillatorPanel { juce::TabbedButtonBar::TabsAtTop };
-        juce::TabbedComponent filterPanel     { juce::TabbedButtonBar::TabsAtTop };
-        juce::TabbedComponent modulatorPanel  { juce::TabbedButtonBar::TabsAtTop };
-        EffectsPanel effectsPanel;
-        ScopePanel   scopePanel;
-        PresetPanel  presetPanel;
-        // Bottom strip
-        NoTextKeyboard keyboardComponent;
-        juce::Label  masterVolLabel;
-        juce::Slider masterVolSlider;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterVolAttachment;
-        juce::Image logoImage;
-        juce::Rectangle<int> logoBounds;
+        void toggleTheme();
+
+        AdelieAudioProcessor& processor;
+        AdelieLookAndFeel lookAndFeel; // before the components that use it
+        MainView view;
         juce::TooltipWindow tooltipWindow { this, 600 }; // shows the controls' tooltips
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdelieAudioProcessorEditor)
 };

@@ -24,6 +24,8 @@ struct VoiceModulation
     float bendRange       = 2.0f;  // semitones
     float lpKeytrack      = 0.0f;  // 0..1: 1 = cutoff follows the note fully
     float hpKeytrack      = 0.0f;
+    float filterDrive     = 0.0f;  // 0..1: saturation of the oscillator mix before the filters
+    float drift           = 0.0f;  // 0..1: random pitch (per oscillator) and cutoff wander
 };
 
 // One voice: 3 oscillators -> HP filter -> LP filter -> amp envelope,
@@ -64,6 +66,7 @@ class SynthVoice : public juce::SynthesiserVoice {
         void updateOscillatorPitch();
         void updateModulation (int bufferIndex); // one control tick
         void restartNoteModulation();            // LFO phases and S&H seed of a new note
+        void updateDrift();                      // one control tick of the drift wander
         void renderDeclick (juce::AudioBuffer<float>& outputBuffer, int startSample, int numSamples);
         static float bendFromWheel (int wheelValue);
 
@@ -93,6 +96,14 @@ class SynthVoice : public juce::SynthesiserVoice {
         bool   noteStartPending  = false; // snap smoothed values at the first tick of a note
         float  oscPitchOffset[numOscillators] = {}; // semitones, from pitch modulation and bend
         juce::SmoothedValue<float> ampMod { 1.0f };
+
+        // drift: slow random values in -1..1 (one per oscillator's pitch, then the cutoff),
+        // each gliding towards a new random target every 0.3 to 1 s
+        static constexpr int numDrifts = numOscillators + 1;
+        float driftValue[numDrifts]  = {};
+        float driftTarget[numDrifts] = {};
+        int   driftTicksLeft = 0;
+        float driftCoeff     = 0.0f; // smoothing per control tick
 
         // glide
         float glideStartPitch  = -1.0f;
