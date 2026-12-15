@@ -51,11 +51,13 @@ jobs:
         include:
           - name: windows
             os: windows-latest
+            # No -G: CMake picks whichever Visual Studio the runner has
+            # (windows-latest moved past VS 2022, so naming it fails).
             configure: >-
-              -G "Visual Studio 17 2022" -A x64
+              -A x64
               -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           - name: macos
-            os: macos-14
+            os: macos-latest
             configure: >-
               -DCMAKE_BUILD_TYPE=Release
               -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
@@ -102,7 +104,7 @@ jobs:
     needs: [version, build]
     # Runs on macOS so the merged bundle can be (ad-hoc) signed after merging:
     # adding the Windows/Linux binaries afterwards would break the macOS signature.
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:

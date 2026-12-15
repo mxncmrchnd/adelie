@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Adelie VERSION 1.0.0)
+project(Adelie VERSION 2.0.0)
 
 # JUCE: use a local checkout if JUCE_DIR is given (cmake -B build -DJUCE_DIR=path/to/JUCE),
 # otherwise download it.
@@ -27,7 +27,7 @@ endif()
 set(VST3_COPY_DIR "D:/VST3")
 
 juce_add_plugin(Adelie
-    VERSION 1.0.0
+    VERSION 2.0.0
     COMPANY_NAME "Maxence Marchand"
     BUNDLE_ID "com.maxencemarchand.adelie"
     IS_SYNTH TRUE
