@@ -27,7 +27,7 @@ int SegmentedControl::segmentAt (juce::Point<float> position) const {
 }
 
 void SegmentedControl::mouseDown (const juce::MouseEvent& e) {
-    if (!isEnabled())
+    if (!isEnabled() || e.mods.isPopupMenu())
         return;
     if (isSingleToggle()) {
         attachment->setValueAsCompleteGesture (selected != 0 ? 0.0f : 1.0f);

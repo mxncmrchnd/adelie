@@ -49,7 +49,7 @@ void FxChain::prepare (double newSampleRate, int maxBlockSize, int numChannels) 
     chorusFx.prepare (spec);
     phaserFx.prepare (spec);
     reverbFx.prepare (newSampleRate);
-    compFx.prepare (spec);
+    compFx.prepare (newSampleRate);
     // the delay always runs two lines (ping-pong), even on a mono output
     delayLine.setMaximumDelayInSamples ((int) (Delay::maxSeconds * newSampleRate) + 4);
     delayLine.prepare ({ newSampleRate, (juce::uint32) maxBlock, 2 });
@@ -121,10 +121,7 @@ void FxChain::updateSettings (const FxParams& p) {
         eqHigh.setCoefficients (Biquad::Type::highShelf, sr, 5000.0, 0.707, eqHighDb);
     }
 
-    compFx.setThreshold (p.compThresholdDb);
-    compFx.setRatio (juce::jmax (1.0f, p.compRatio));
-    compFx.setAttack (p.compAttackMs);
-    compFx.setRelease (p.compReleaseMs);
+    compFx.setParameters (p.compThresholdDb, p.compRatio, p.compAttackMs, p.compReleaseMs);
     compMakeup.setTargetValue (juce::Decibels::decibelsToGain (p.compMakeupDb));
 }
 
@@ -192,7 +189,7 @@ void FxChain::runEffect (int effect, juce::dsp::AudioBlock<float>& block, int nu
         case reverb: reverbFx.process (block); break;
         case eq:     processEq (block); break;
         default: {
-            compFx.process (context);
+            compFx.process (block);
             for (int s = 0; s < numSamples; ++s) {
                 const float gain = compMakeup.getNextValue();
                 for (size_t ch = 0; ch < block.getNumChannels(); ++ch)

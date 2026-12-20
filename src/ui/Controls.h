@@ -2,18 +2,48 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Style.h"
 
+// Wraps a text-to-value function so that a decimal comma works like a point ("3,5" = 3.5)
+inline std::function<double (const juce::String&)> acceptDecimalComma (std::function<double (const juce::String&)> parser) {
+    return [parser = std::move (parser)] (const juce::String& text) { return parser (text.replaceCharacter (',', '.')); };
+}
+
+// A slider that ignores right-clicks: no value change, and no empty gesture sent to the host
+class LeftClickSlider : public juce::Slider {
+    public:
+        void mouseDown (const juce::MouseEvent& e) override {
+            dragging = !e.mods.isPopupMenu();
+            if (dragging)
+                juce::Slider::mouseDown (e); // starts the gesture
+        }
+        void mouseDrag (const juce::MouseEvent& e) override {
+            if (dragging)
+                juce::Slider::mouseDrag (e);
+        }
+        void mouseUp (const juce::MouseEvent& e) override {
+            if (dragging)
+                juce::Slider::mouseUp (e);
+            dragging = false;
+        }
+        void mouseDoubleClick (const juce::MouseEvent& e) override {
+            if (!e.mods.isPopupMenu())
+                juce::Slider::mouseDoubleClick (e);
+        }
+    protected:
+        bool dragging = false; // between a left press and its release
+};
+
 // Rotary knob: vertical drag, about 150 px for the full range, Shift for fine (x10).
 // Double-click returns to the default (set by Style::resetOnDoubleClick).
-class Knob : public juce::Slider {
+class Knob : public LeftClickSlider {
     public:
         Knob() { Style::knob (*this); }
         void mouseDown (const juce::MouseEvent& e) override {
-            juce::Slider::mouseDown (e); // starts the gesture
+            LeftClickSlider::mouseDown (e);
             lastDragY = e.position.y;
             dragProportion = valueToProportionOfLength (getValue());
         }
         void mouseDrag (const juce::MouseEvent& e) override {
-            if (!isEnabled() || e.mods.isPopupMenu())
+            if (!isEnabled() || !dragging)
                 return;
             const double pixelsForFullRange = e.mods.isShiftDown() ? 1500.0 : 150.0;
             dragProportion = juce::jlimit (0.0, 1.0, dragProportion + (double) (lastDragY - e.position.y) / pixelsForFullRange);
@@ -35,6 +65,7 @@ class LabelledKnob : public juce::Component {
             addAndMakeVisible (slider);
             addAndMakeVisible (label);
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, paramID, slider);
+            slider.valueFromTextFunction = acceptDecimalComma (slider.valueFromTextFunction); // set by the attachment
             Style::resetOnDoubleClick (slider, state.getParameter (paramID));
         }
         // Custom value text. Call after construction (the attachment sets its own text functions).
@@ -42,7 +73,7 @@ class LabelledKnob : public juce::Component {
                             std::function<double (const juce::String&)> fromText = nullptr) {
             slider.textFromValueFunction = std::move (toText);
             if (fromText != nullptr)
-                slider.valueFromTextFunction = std::move (fromText);
+                slider.valueFromTextFunction = acceptDecimalComma (std::move (fromText));
             slider.updateText();
         }
         void resized() override {

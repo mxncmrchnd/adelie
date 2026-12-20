@@ -9,7 +9,10 @@ class WaveButton : public juce::Component {
         void setSelected (bool s) { selected = s; repaint(); }
         bool isSelected() const   { return selected; }
         void paint (juce::Graphics& g) override;
-        void mouseUp (const juce::MouseEvent& e) override { if (onClick && contains (e.getPosition())) onClick(); }
+        void mouseUp (const juce::MouseEvent& e) override {
+            if (onClick && !e.mods.isPopupMenu() && contains (e.getPosition()))
+                onClick();
+        }
         void mouseEnter (const juce::MouseEvent&) override { repaint(); }
         void mouseExit (const juce::MouseEvent&) override { repaint(); }
         // waveType: 0 sine, 1 saw, 2 triangle, 3 square, 4 noise, 5 sample & hold steps

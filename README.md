@@ -2,7 +2,7 @@
 
 A small polyphonic subtractive synth, by Maxence Marchand, 2026.
 
-![Version](https://img.shields.io/badge/version-2.0.0-f2d230?style=flat-square&labelColor=13171c)
+![Version](https://img.shields.io/badge/version-2.1.0-f2d230?style=flat-square&labelColor=13171c)
 ![License](https://img.shields.io/badge/license-GPL%20v3-f2d230?style=flat-square&labelColor=13171c)
 ![Language](https://img.shields.io/badge/language-C%2B%2B17-f2d230?style=flat-square&labelColor=13171c)
 ![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20AU%20%7C%20Standalone-f2d230?style=flat-square&labelColor=13171c)
@@ -31,9 +31,9 @@ Download the files from the [latest release](https://github.com/mxncmrchnd/adeli
 
 | File | Contents |
 |---|---|
-| [`Adelie-2.0.0-VST3.zip`](https://github.com/mxncmrchnd/adelie/releases/download/v2.0.0/Adelie-2.0.0-VST3.zip) | The VST3 plugin, one bundle for Windows, macOS and Linux |
-| [`Adelie-2.0.0-macOS-AU.zip`](https://github.com/mxncmrchnd/adelie/releases/download/v2.0.0/Adelie-2.0.0-macOS-AU.zip) | The Audio Unit, for Logic Pro and GarageBand |
-| `Adelie-2.0.0-Standalone-<platform>.zip` | The standalone app, for [Windows](https://github.com/mxncmrchnd/adelie/releases/download/v2.0.0/Adelie-2.0.0-Standalone-Windows.zip), [macOS](https://github.com/mxncmrchnd/adelie/releases/download/v2.0.0/Adelie-2.0.0-Standalone-macOS.zip) or [Linux](https://github.com/mxncmrchnd/adelie/releases/download/v2.0.0/Adelie-2.0.0-Standalone-Linux.zip) |
+| [`Adelie-2.1.0-VST3.zip`](https://github.com/mxncmrchnd/adelie/releases/download/v2.1.0/Adelie-2.1.0-VST3.zip) | The VST3 plugin, one bundle for Windows, macOS and Linux |
+| [`Adelie-2.1.0-macOS-AU.zip`](https://github.com/mxncmrchnd/adelie/releases/download/v2.1.0/Adelie-2.1.0-macOS-AU.zip) | The Audio Unit, for Logic Pro and GarageBand |
+| `Adelie-2.1.0-Standalone-<platform>.zip` | The standalone app, for [Windows](https://github.com/mxncmrchnd/adelie/releases/download/v2.1.0/Adelie-2.1.0-Standalone-Windows.zip), [macOS](https://github.com/mxncmrchnd/adelie/releases/download/v2.1.0/Adelie-2.1.0-Standalone-macOS.zip) or [Linux](https://github.com/mxncmrchnd/adelie/releases/download/v2.1.0/Adelie-2.1.0-Standalone-Linux.zip) |
 
 Unzip, then move the plugin to your plugin folder, and rescan plugins in your DAW:
 

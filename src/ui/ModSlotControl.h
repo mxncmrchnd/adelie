@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Controls.h"
 #include "Style.h"
 #include "Parameters.h"
 
@@ -29,7 +30,7 @@ class ModSlotControl : public juce::Component {
                 const int percent = juce::roundToInt (v * 100.0);
                 return (percent > 0 ? "+" : "") + juce::String (percent) + " %";
             };
-            amountSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue() / 100.0; };
+            amountSlider.valueFromTextFunction = acceptDecimalComma ([] (const juce::String& text) { return text.getDoubleValue() / 100.0; });
             amountSlider.updateText();
         }
         void resized() override {
@@ -44,7 +45,7 @@ class ModSlotControl : public juce::Component {
     private:
         juce::Label    titleLabel;
         juce::ComboBox destBox;
-        juce::Slider   amountSlider;
+        LeftClickSlider amountSlider;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> destAttachment;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   amountAttachment;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ModSlotControl)
